@@ -18,6 +18,7 @@ create table if not exists jobs (
   end_time time not null check (end_time > start_time),
   kind text not null check (kind in ('job','block','request')),
   status text not null check (status in ('pending','approved','declined')),
+  all_day boolean not null default false,  -- part of a whole-day block (vacation, sick day)
   title text, client_name text, phone text, address text, note text,
   created_at timestamptz default now()
 );

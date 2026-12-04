@@ -15,11 +15,11 @@ const toTime = h => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.rou
 const fromTime = t => { const [a, b] = String(t).split(':').map(Number); return a + (b || 0) / 60; };
 const fromTimes = (day, s, e) => ({ day, start: fromTime(s), duration: fromTime(e) - fromTime(s) });
 const fromRow = r => ({
-  id: r.id, ...fromTimes(r.day, r.start_time, r.end_time), kind: r.kind, status: r.status,
+  id: r.id, ...fromTimes(r.day, r.start_time, r.end_time), kind: r.kind, status: r.status, allDay: !!r.all_day,
   title: r.title || '', clientName: r.client_name || '', phone: r.phone || '', address: r.address || '', note: r.note || '',
 });
 const toRow = j => ({
-  id: j.id, day: j.day, start_time: toTime(j.start), end_time: toTime(j.start + j.duration), kind: j.kind, status: j.status,
+  id: j.id, day: j.day, start_time: toTime(j.start), end_time: toTime(j.start + j.duration), kind: j.kind, status: j.status, all_day: !!j.allDay,
   title: j.title || null, client_name: j.clientName || null, phone: j.phone || null, address: j.address || null, note: j.note || null,
 });
 
@@ -132,3 +132,16 @@ export async function bookRequest(slug, r) {
   if (error) throw new Error(/taken|closed/.test(error.message) ? 'taken' : error.message);
 }
 export function resetDemo() { if (!sb) { localStorage.removeItem(LS); local = loadLocal(); saveLocal(); } }
+
+// Block whole days: fills every free working hour of each day with a block. Booked jobs stay as they are.
+export async function blockDays(blocks) {
+  if (!sb) { local.jobs.push(...blocks.map(b => ({ id: uid(), ...b }))); saveLocal(); return; }
+  const user = await getUser();
+  const { error } = await sb.from('jobs').insert(blocks.map(b => { const r = toRow(b); delete r.id; return { ...r, owner: user.id }; }));
+  if (error) throw error;
+}
+export async function deleteJobs(ids) {
+  if (!sb) { local.jobs = local.jobs.filter(j => !ids.includes(j.id)); saveLocal(); return; }
+  const { error } = await sb.from('jobs').delete().in('id', ids);
+  if (error) throw error;
+}

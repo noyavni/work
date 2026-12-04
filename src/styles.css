@@ -122,3 +122,4 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.45)}
 /* brand mark under the reminders */
 .brand{display:flex;justify-content:center;margin:28px 0 8px}
 .brand svg{width:clamp(140px,40%,180px);height:auto;color:var(--ink)}
+.daybar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;background:var(--panel);border-radius:12px;padding:8px 8px 8px 8px;padding-inline-start:14px;margin-bottom:12px}

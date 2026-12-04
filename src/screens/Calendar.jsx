@@ -9,6 +9,8 @@ export default function Calendar({ profile, jobs, reload }) {
   const [add, setAdd] = useState(null);      // hour clicked for a new item
   const [open, setOpen] = useState(null);    // job being viewed
   const [msg, setMsg] = useState(null);
+  const [blockDay, setBlockDay] = useState(false);
+  const toast = useToast();
   const days = Array.from({ length: 14 }, (_, i) => addDays(from, i));
 
   // Start on the first day that still has working hours left.
@@ -18,6 +20,12 @@ export default function Calendar({ profile, jobs, reload }) {
 
   const dayJobs = holding(jobs).filter(j => j.day === sel).sort((a, b) => a.start - b.start);
   const span = hoursFor(profile, sel);
+  const dayBlocks = dayJobs.filter(j => j.allDay);
+  const canBlockDay = span && !isPast(sel, span[1] - 1) && freeHours(profile, jobs, sel).length > 0;
+  const unblockDay = async () => {
+    try { await store.deleteJobs(dayBlocks.map(j => j.id)); reload(); toast('החסימה הוסרה. השעות פנויות שוב ללקוחות.'); }
+    catch (e) { toast(e.message || 'הפעולה נכשלה'); }
+  };
   const tomorrow = addDays(today(), 1);
   const remind = jobs.filter(j => j.day === tomorrow && j.status === 'approved' && j.kind !== 'block' && j.phone).sort((a, b) => a.start - b.start);
 
@@ -61,6 +69,13 @@ export default function Calendar({ profile, jobs, reload }) {
       <main>
         <div className="cols">
           <section aria-label="סדר היום">
+            {(dayBlocks.length > 0 || canBlockDay) && (
+              <div className="daybar">
+                {dayBlocks.length > 0
+                  ? <><span><b>היום חסום ללקוחות</b>{dayBlocks[0].title ? ` · ${dayBlocks[0].title}` : ''}</span><button onClick={unblockDay}>ביטול חסימת היום</button></>
+                  : <><span className="muted">צריך את כל היום?</span><button onClick={() => setBlockDay(true)}>חסימת יום שלם</button></>}
+              </div>
+            )}
             {!rows.length && <div className="off">{DAY_NAMES[parseDay(sel).getDay()]} מוגדר כיום חופש. אפשר לשנות בהגדרות.</div>}
             {rows.map(r => r.job ? (
               <div className="hrow" key={r.job.id}>
@@ -91,6 +106,7 @@ export default function Calendar({ profile, jobs, reload }) {
       <AddSheet hour={add} day={sel} profile={profile} jobs={jobs} onClose={() => setAdd(null)} reload={reload} />
       <JobSheet job={open} profile={profile} jobs={jobs} onClose={() => setOpen(null)} reload={reload} onMessage={setMsg} />
       <MessageSheet msg={msg} onClose={() => setMsg(null)} />
+      <BlockDaysSheet open={blockDay} from={sel} profile={profile} jobs={jobs} onClose={() => setBlockDay(false)} reload={reload} />
     </>
   );
 }
@@ -172,6 +188,55 @@ function JobSheet({ job, profile, jobs, onClose, reload, onMessage }) {
         <button className="danger" onClick={remove}>{isBlock ? 'הסרת החסימה' : 'ביטול העבודה'}</button>
         <button className="ghost" onClick={onClose}>סגירה</button>
       </div>
+    </Sheet>
+  );
+}
+
+// Block one day or a run of days (vacation, sick day). Fills the free working hours with blocks;
+// jobs already booked stay, and pending requests in the range are listed so they can be handled.
+function BlockDaysSheet({ open, from, profile, jobs, onClose, reload }) {
+  const toast = useToast();
+  const [until, setUntil] = useState(from);
+  const [reason, setReason] = useState('יום חופש');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (open) { setUntil(from); setReason('יום חופש'); setBusy(false); } }, [open, from]);
+  if (!open) return <Sheet open={false} onClose={onClose} />;
+  const options = Array.from({ length: 45 }, (_, i) => addDays(from, i)).filter(k => hoursFor(profile, k));
+  const range = options.filter(k => k <= until);
+  const booked = holding(jobs).filter(j => range.includes(j.day) && j.kind !== 'block');
+  const pending = booked.filter(j => j.status === 'pending');
+  const save = async e => {
+    e.preventDefault(); setBusy(true);
+    const blocks = [];
+    for (const k of range) {
+      const free = freeHours(profile, jobs, k);
+      for (let i = 0; i < free.length; i++) {
+        let n = 1; while (free[i + n] === free[i] + n) n++;
+        blocks.push({ day: k, start: free[i], duration: n, kind: 'block', status: 'approved', allDay: true, title: reason.trim() || 'יום חסום' });
+        i += n - 1;
+      }
+    }
+    try { if (blocks.length) await store.blockDays(blocks); reload(); onClose(); toast(range.length > 1 ? `${range.length} ימים נחסמו ללקוחות` : 'היום נחסם ללקוחות'); }
+    catch (err) { toast(err.message || 'החסימה נכשלה'); setBusy(false); }
+  };
+  return (
+    <Sheet open onClose={onClose} label="חסימת ימים">
+      <form onSubmit={save}>
+        <h3>חסימת ימים שלמים</h3>
+        <p className="muted" style={{ margin: '4px 0 0' }}>לקוחות לא יוכלו לבקש תור בימים האלה.</p>
+        <p style={{ margin: '14px 0 0' }}><b>מ{dayLabel(from)}</b></p>
+        <label htmlFor="bd-until">עד יום (כולל)</label>
+        <select id="bd-until" value={until} onChange={e => setUntil(e.target.value)}>
+          {options.map(k => <option key={k} value={k}>{dayLabel(k)}</option>)}
+        </select>
+        <label htmlFor="bd-reason">סיבה (רק אתה רואה)</label>
+        <input id="bd-reason" value={reason} onChange={e => setReason(e.target.value)} placeholder="למשל: חופשה, מילואים" />
+        {booked.length > 0 && <p className="small" style={{ color: 'var(--copper)', margin: '12px 0 0' }}>
+          {booked.length === 1 ? 'עבודה אחת כבר קבועה' : `${booked.length} עבודות כבר קבועות`} בטווח הזה ונשארות ביומן.
+          {pending.length > 0 && <> מתוכן {pending.length} ממתינות לאישור: <a href="#/requests">לבקשות</a>.</>}
+        </p>}
+        <div className="row-gap"><button className="pri" disabled={busy}>חסימת {range.length === 1 ? 'היום' : `${range.length} ימים`}</button><button type="button" onClick={onClose}>ביטול</button></div>
+      </form>
     </Sheet>
   );
 }

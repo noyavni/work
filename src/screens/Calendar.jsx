@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import * as store from '../store.js';
-import { Sheet, MessageSheet, useToast, Logo, copy } from '../components.jsx';
+import { Sheet, MessageSheet, useToast, Logo, copy, Attachments } from '../components.jsx';
 import { Colleagues } from './Settings.jsx';
 import { DAY_NAMES, addDays, today, parseDay, dayLabel, hh, durText, hoursFor, holding, isPast, overlaps, room, freeHours, confirmText, reminderText, waLink, colleagueText, transferClientText, money } from '../util.js';
 
@@ -144,6 +144,7 @@ export function JobCard({ job, onOpen }) {
       <h3>{job.title || job.note || (job.kind === 'block' ? 'זמן חסום' : 'פנייה מלקוח')}<span className="tag">{tag}</span></h3>
       {(job.clientName || job.phone) && <p>{[job.clientName, job.phone].filter(Boolean).join(' · ')}</p>}
       {job.address && <p>{job.address}</p>}
+      {job.attachments?.length > 0 && <p>📎 {job.attachments.length === 1 ? (job.attachments[0].type === 'video' ? 'סרטון מצורף' : 'תמונה מצורפת') : `${job.attachments.length} קבצים מצורפים`}</p>}
       {job.price != null && job.quoteStatus && <p>{money(job.price)} · {job.quoteStatus === 'accepted' ? 'הלקוח אישר' : job.quoteStatus === 'declined' ? 'הלקוח דחה' : 'ממתין ללקוח'}</p>}
     </button>
   );
@@ -208,6 +209,7 @@ function JobSheet({ job, profile, jobs, onClose, reload, onMessage, onTransfer }
       {job.phone && <p style={{ margin: '2px 0' }} dir="ltr" className="muted">{job.phone}</p>}
       {job.address && <p style={{ margin: '2px 0' }}>{job.address}</p>}
       {job.note && <div className="msg">״{job.note}״</div>}
+      <Attachments list={job.attachments} />
       <div className="row-gap">
         {job.phone && <button className="pri" onClick={() => { onClose(); onMessage({ title: `הודעה ל${job.clientName || 'לקוח'}`, text: job.day === addDays(today(), 1) ? reminderText(profile, job) : confirmText(profile, job), phone: job.phone }); }}>הודעה ללקוח</button>}
         {!isBlock && <button onClick={() => onTransfer(job)}>העברה לקולגה</button>}

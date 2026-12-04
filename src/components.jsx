@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { waLink, telLink } from './util.js';
+import * as store from './store.js';
 
 const ToastCtx = createContext(() => {});
 export const useToast = () => useContext(ToastCtx);
@@ -70,3 +71,35 @@ export const Logo = () => (
     <text x="102" y="176" textAnchor="middle" fontFamily="'Helvetica Neue', Arial, sans-serif" fontSize="14" letterSpacing="4.5" fill="var(--copper)" direction="ltr">ELECTRIC</text>
   </svg>
 );
+
+// Photos and videos a client attached: thumbnails, tap to view full size.
+export function Attachments({ list }) {
+  const [urls, setUrls] = useState([]);
+  const [view, setView] = useState(null);
+  const key = (list || []).map(a => a.path).join('|');
+  useEffect(() => {
+    let off = false;
+    Promise.all((list || []).map(a => store.attachmentUrl(a).catch(() => null))).then(u => { if (!off) setUrls(u); });
+    return () => { off = true; };
+  }, [key]); // eslint-disable-line
+  if (!list?.length) return null;
+  return (
+    <>
+      <div className="thumbs">
+        {list.map((a, i) => (
+          <button type="button" key={a.path} className="thumb" onClick={() => urls[i] && setView({ ...a, url: urls[i] })} aria-label={a.type === 'video' ? 'צפייה בסרטון' : 'צפייה בתמונה'}>
+            {!urls[i] ? <span className="muted small">{urls.length ? 'לא זמין' : '…'}</span>
+              : a.type === 'video' ? <><video src={urls[i]} muted preload="metadata" /><span className="play" aria-hidden="true">▶</span></>
+              : <img src={urls[i]} alt="" loading="lazy" />}
+          </button>
+        ))}
+      </div>
+      <Sheet open={!!view} onClose={() => setView(null)} label="צפייה">
+        {view && <>
+          <div className="viewer">{view.type === 'video' ? <video src={view.url} controls autoPlay playsInline /> : <img src={view.url} alt={view.name || ''} />}</div>
+          <div className="row-gap"><a className="btn" href={view.url} download={view.name || true} target="_blank" rel="noopener">הורדה</a><button className="ghost" onClick={() => setView(null)}>סגירה</button></div>
+        </>}
+      </Sheet>
+    </>
+  );
+}

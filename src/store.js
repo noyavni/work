@@ -19,12 +19,14 @@ const fromRow = r => ({
   title: r.title || '', clientName: r.client_name || '', phone: r.phone || '', address: r.address || '', note: r.note || '',
   transferTo: r.transferred_to || null,
   price: r.price != null ? +r.price : null, priceNote: r.price_note || '', quoteStatus: r.quote_status || null, quoteToken: r.quote_token || null,
+  attachments: r.attachments || [],
 });
 const toRow = j => ({
   id: j.id, day: j.day, start_time: toTime(j.start), end_time: toTime(j.start + j.duration), kind: j.kind, status: j.status, all_day: !!j.allDay,
   title: j.title || null, client_name: j.clientName || null, phone: j.phone || null, address: j.address || null, note: j.note || null,
   transferred_to: j.transferTo || null,
   price: j.price ?? null, price_note: j.priceNote || null, quote_status: j.quoteStatus || null,
+  attachments: j.attachments || [],
 });
 
 // ---------- local demo backend ----------
@@ -35,17 +37,23 @@ const FIRST = ['נועה', 'איתי', 'מיכל', 'עומר', 'שרה', 'דוד
 const LAST = ['כהן', 'לוי', 'מזרחי', 'פרץ', 'ביטון', 'אזולאי', 'פרידמן', 'שפירא', 'גולן', 'בן דוד', 'אוחיון', 'קפלן', 'רוזן', 'חדד'];
 const STREETS = ['הרצל', 'ויצמן', 'בן גוריון', 'רוטשילד', 'הנשיא', 'ז׳בוטינסקי', 'הדקל', 'האלה', 'הגפן', 'יעקב', 'סירקין', 'מוסקוביץ'];
 const CITIES = ['רחובות', 'נס ציונה', 'יבנה', 'ראשון לציון', 'גדרה', 'מזכרת בתיה'];
-const NOTES = ['המפסק בלוח קופץ כל כמה ימים', 'שקע במטבח לא עובד', 'התקנת גוף תאורה בסלון', 'הוספת שקע במרפסת', 'החלפת לוח חשמל ישן', 'נקודה למזגן בחדר שינה',
-  'תאורה בחצר שלא נדלקת', 'בדיקת חשמל לפני כניסה לדירה', 'התקנת מאוורר תקרה', 'ריח שרוף מאחד השקעים', 'הארקה לדוד שמש', 'החלפת מפסק פחת', 'עמדת טעינה לרכב חשמלי', 'נורות שמהבהבות בכל הבית'];
+// Each sample note comes with the kind of photo a client would send with it.
+const NOTES = [['המפסק בלוח קופץ כל כמה ימים', 'panel'], ['שקע במטבח לא עובד', 'socket'], ['התקנת גוף תאורה בסלון', 'light'], ['הוספת שקע במרפסת', 'socket'],
+  ['החלפת לוח חשמל ישן', 'panel'], ['נקודה למזגן בחדר שינה', 'socket'], ['תאורה בחצר שלא נדלקת', 'garden'], ['בדיקת חשמל לפני כניסה לדירה', 'panel'],
+  ['התקנת מאוורר תקרה', 'light'], ['ריח שרוף מאחד השקעים', 'burnt'], ['הארקה לדוד שמש', 'panel'], ['החלפת מפסק פחת', 'panel'],
+  ['עמדת טעינה לרכב חשמלי', 'garden'], ['נורות שמהבהבות בכל הבית', 'light']];
+const picFor = text => (NOTES.find(n => n[0] === text) || [0,
+  /שרוף/.test(text) ? 'burnt' : /חצר|טעינה/.test(text) ? 'garden' : /תאורה|גוף|מאוורר|נור/.test(text) ? 'light' : /לוח|מפסק|פחת|הארקה|בדיקת/.test(text) ? 'panel' : 'socket'])[1];
+const demoAttach = note => [{ path: `demo/${picFor(note)}`, type: 'image', name: 'תמונה מהלקוח.jpg' }];
 const pickOne = a => a[Math.floor(Math.random() * a.length)];
 function addSamples(data, n) {
   for (let i = 0, tries = 0; i < n && tries < 200; tries++) {
     const day = addDays(today(), 1 + Math.floor(Math.random() * 14));
     const free = freeHours(data.profile, data.jobs, day); if (!free.length) continue;
-    const name = `${pickOne(FIRST)} ${pickOne(LAST)}`;
+    const name = `${pickOne(FIRST)} ${pickOne(LAST)}`, [note] = pickOne(NOTES);
     data.jobs.push({ id: uid(), day, start: pickOne(free), duration: 1, kind: 'request', status: 'pending', title: '', clientName: name,
       phone: `05${pickOne([0, 2, 3, 4, 8])}-555${String(Math.floor(Math.random() * 10000)).padStart(4, '0')}`,
-      address: `${pickOne(STREETS)} ${1 + Math.floor(Math.random() * 60)}, ${pickOne(CITIES)}`, note: pickOne(NOTES) });
+      address: `${pickOne(STREETS)} ${1 + Math.floor(Math.random() * 60)}, ${pickOne(CITIES)}`, note, attachments: demoAttach(note) });
     i++;
   }
   return data;
@@ -58,6 +66,11 @@ function loadLocal() {
       if (!v.reapprove1) { const t = today(); v.jobs = v.jobs.map(j => j.kind !== 'block' && j.status === 'approved' && j.day >= t ? { ...j, status: 'pending' } : j); v.reapprove1 = true; localStorage.setItem(LS, JSON.stringify(v)); }
       // One-time: ten random client requests to try the requests screen with.
       if (!v.sample10) { addSamples(v, 10); v.sample10 = true; localStorage.setItem(LS, JSON.stringify(v)); }
+      // One-time: give sample requests (and the seed ones) a photo, like a real client would send.
+      if (!v.samplePics) {
+        v.jobs = v.jobs.map(j => j.status === 'pending' && j.kind !== 'block' && !j.attachments?.length ? { ...j, attachments: demoAttach(j.note || j.title || '') } : j);
+        v.samplePics = true; localStorage.setItem(LS, JSON.stringify(v));
+      }
       return v;
     }
   } catch { /* fall through */ }
@@ -68,13 +81,13 @@ function loadLocal() {
       { id: 'c2', name: 'שירן דהן', trade: 'חשמלאית', phone: '052-5550145' },
     ] },
     jobs: [
-      { id: 'ex1', day: d1, start: 8, duration: 2, kind: 'job', status: 'pending', title: 'בדיקת מערכת חשמל', clientName: 'רונית כהן', phone: '052-5550134', address: 'הרצל 12, רחובות', note: '' },
+      { id: 'ex1', day: d1, start: 8, duration: 2, kind: 'job', status: 'pending', title: 'בדיקת מערכת חשמל', clientName: 'רונית כהן', phone: '052-5550134', address: 'הרצל 12, רחובות', note: '', attachments: demoAttach('בדיקת מערכת חשמל') },
       { id: 'ex2', day: d1, start: 12, duration: 1, kind: 'block', status: 'approved', title: 'איסוף ציוד מהספק' },
-      { id: 'ex3', day: d1, start: 14, duration: 1, kind: 'request', status: 'pending', clientName: 'דנה אברהם', phone: '050-5550172', address: 'ויצמן 30, רחובות', note: 'המפסק בלוח קופץ כל ערב' },
-      { id: 'ex4', day: d2, start: 9, duration: 3, kind: 'job', status: 'pending', title: 'החלפת לוח חשמל', clientName: 'יוסי מזרחי', phone: '053-5550121', address: 'הדקל 7, יבנה', note: '' },
+      { id: 'ex3', day: d1, start: 14, duration: 1, kind: 'request', status: 'pending', clientName: 'דנה אברהם', phone: '050-5550172', address: 'ויצמן 30, רחובות', note: 'המפסק בלוח קופץ כל ערב', attachments: demoAttach('המפסק בלוח קופץ כל ערב') },
+      { id: 'ex4', day: d2, start: 9, duration: 3, kind: 'job', status: 'pending', title: 'החלפת לוח חשמל', clientName: 'יוסי מזרחי', phone: '053-5550121', address: 'הדקל 7, יבנה', note: '', attachments: demoAttach('החלפת לוח חשמל') },
       { id: 'ex5', day: addDays(t, -6), start: 10, duration: 1, kind: 'job', status: 'approved', title: 'התקנת שקע במטבח', clientName: 'רונית כהן', phone: '052-5550134', address: 'הרצל 12, רחובות', note: '' },
     ],
-    reapprove1: true, sample10: true,
+    reapprove1: true, sample10: true, samplePics: true,
   }, 10);
 }
 let local = mode === 'local' ? loadLocal() : null;
@@ -164,10 +177,10 @@ export async function publicBusy(slug) {
 export async function bookRequest(slug, r) {
   if (!sb) {
     if (overlaps(local.jobs, r.day, r.start, 1)) throw new Error('taken');
-    local.jobs.push({ id: uid(), day: r.day, start: r.start, duration: 1, kind: 'request', status: 'pending', clientName: r.name, phone: r.phone, address: r.address, note: r.note, title: '' });
+    local.jobs.push({ id: uid(), day: r.day, start: r.start, duration: 1, kind: 'request', status: 'pending', clientName: r.name, phone: r.phone, address: r.address, note: r.note, title: '', attachments: r.files || [] });
     saveLocal(); return;
   }
-  const { error } = await sb.rpc('book_request', { p_slug: slug, p_day: r.day, p_start: toTime(r.start), p_end: toTime(r.start + 1), p_name: r.name, p_phone: r.phone, p_address: r.address, p_note: r.note || '' });
+  const { error } = await sb.rpc('book_request', { p_slug: slug, p_day: r.day, p_start: toTime(r.start), p_end: toTime(r.start + 1), p_name: r.name, p_phone: r.phone, p_address: r.address, p_note: r.note || '', p_files: r.files || [] });
   if (error) throw new Error(/taken|closed/.test(error.message) ? 'taken' : error.message);
 }
 // ---------- public quote page (no login): the client approves or declines a price ----------
@@ -194,6 +207,38 @@ export async function quoteRespond(token, accept) {
   if (error) throw new Error(/not open/.test(error.message) ? 'not open' : error.message);
   return data;
 }
+// ---------- photos and videos from clients ----------
+// Supabase: a private storage bucket, viewed through short-lived links. Demo: the browser's IndexedDB.
+export const FILE_LIMITS = { count: 5, imageMB: 10, videoMB: 50 };
+const idb = () => new Promise((res, rej) => {
+  const r = indexedDB.open('yoman.files', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('files');
+  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+});
+const idbDo = (mode, fn) => idb().then(db => new Promise((res, rej) => {
+  const tx = db.transaction('files', mode); const q = fn(tx.objectStore('files'));
+  tx.oncomplete = () => res(q.result); tx.onerror = () => rej(tx.error);
+}));
+export async function uploadFiles(slug, files) {
+  const out = [];
+  for (const f of files) {
+    const ext = (f.name.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || (f.type.startsWith('video/') ? 'mp4' : 'jpg');
+    const path = `${slug}/${uid()}${uid()}.${ext}`;
+    if (!sb) await idbDo('readwrite', s => s.put(f, path));
+    else { const { error } = await sb.storage.from('attachments').upload(path, f, { contentType: f.type }); if (error) throw error; }
+    out.push({ path, type: f.type.startsWith('video/') ? 'video' : 'image', name: f.name.slice(0, 80) });
+  }
+  return out;
+}
+const urlCache = new Map();
+export async function attachmentUrl(a) {
+  if (urlCache.has(a.path)) return urlCache.get(a.path);
+  if (a.path.startsWith('demo/')) return demoPicture(a.path.slice(5));
+  let url;
+  if (!sb) { const blob = await idbDo('readonly', s => s.get(a.path)); if (!blob) throw new Error('missing'); url = globalThis.URL.createObjectURL(blob); }
+  else { const { data, error } = await sb.storage.from('attachments').createSignedUrl(a.path, 3600); if (error) throw error; url = data.signedUrl; setTimeout(() => urlCache.delete(a.path), 50 * 60 * 1000); }
+  urlCache.set(a.path, url); return url;
+}
 export function addDemoRequests(n = 10) { if (!sb) { addSamples(local, n); saveLocal(); } }
 export function resetDemo() { if (!sb) { localStorage.removeItem(LS); local = loadLocal(); saveLocal(); } }
 
@@ -208,4 +253,37 @@ export async function deleteJobs(ids) {
   if (!sb) { local.jobs = local.jobs.filter(j => !ids.includes(j.id)); saveLocal(); return; }
   const { error } = await sb.from('jobs').delete().in('id', ids);
   if (error) throw error;
+}
+
+// Demo photos, drawn on the spot so the demo needs no image files.
+const picCache = {};
+function demoPicture(kind) {
+  if (picCache[kind]) return picCache[kind];
+  const c = document.createElement('canvas'); c.width = 640; c.height = 480;
+  const g = c.getContext('2d'), rr = (x, y, w, h, r, fill) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fillStyle = fill; g.fill(); };
+  const wall = g.createLinearGradient(0, 0, 640, 480); wall.addColorStop(0, '#e9e3d8'); wall.addColorStop(1, '#cfc6b6');
+  g.fillStyle = wall; g.fillRect(0, 0, 640, 480);
+  if (kind === 'socket' || kind === 'burnt') {
+    rr(210, 130, 220, 220, 22, '#f7f6f2'); g.strokeStyle = '#bdb6aa'; g.lineWidth = 3; g.stroke();
+    rr(250, 170, 140, 140, 70, '#ecebe6');
+    g.fillStyle = '#3a3a3a'; [[290, 240], [350, 240]].forEach(([x, y]) => { g.beginPath(); g.arc(x, y, 11, 0, 7); g.fill(); });
+    if (kind === 'burnt') { const b = g.createRadialGradient(320, 220, 5, 320, 220, 110); b.addColorStop(0, 'rgba(30,20,10,.85)'); b.addColorStop(.6, 'rgba(60,40,20,.35)'); b.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = b; g.fillRect(200, 110, 240, 240); }
+  } else if (kind === 'panel') {
+    rr(150, 60, 340, 380, 12, '#d8d8d4'); rr(170, 80, 300, 340, 8, '#f2f2ef');
+    for (let r = 0; r < 3; r++) for (let i = 0; i < 8; i++) {
+      rr(185 + i * 35, 105 + r * 105, 28, 70, 4, '#fafafa'); g.strokeStyle = '#999'; g.lineWidth = 1.5; g.stroke();
+      rr(191 + i * 35, (r === 1 && i === 3 ? 145 : 115) + r * 105, 16, 22, 3, r === 1 && i === 3 ? '#c0392b' : '#555');
+    }
+  } else if (kind === 'light') {
+    g.fillStyle = '#f4efe6'; g.fillRect(0, 0, 640, 70); g.strokeStyle = '#555'; g.lineWidth = 3; g.beginPath(); g.moveTo(320, 70); g.lineTo(320, 200); g.stroke();
+    g.fillStyle = '#2a2a2a'; g.beginPath(); g.moveTo(230, 290); g.lineTo(410, 290); g.lineTo(360, 200); g.lineTo(280, 200); g.closePath(); g.fill();
+    const l = g.createRadialGradient(320, 300, 5, 320, 300, 200); l.addColorStop(0, 'rgba(255,230,150,.9)'); l.addColorStop(1, 'rgba(255,230,150,0)'); g.fillStyle = l; g.fillRect(100, 280, 440, 200);
+    g.fillStyle = '#c47a3a'; g.beginPath(); g.arc(320, 295, 16, 0, 7); g.fill();
+  } else {
+    const sky = g.createLinearGradient(0, 0, 0, 480); sky.addColorStop(0, '#1f2a3a'); sky.addColorStop(1, '#3c4a3a'); g.fillStyle = sky; g.fillRect(0, 0, 640, 480);
+    g.fillStyle = '#4c6b3c'; g.fillRect(0, 360, 640, 120);
+    [[160, 0], [320, 1], [480, 0]].forEach(([x, on]) => { g.fillStyle = '#222'; g.fillRect(x - 6, 250, 12, 115); rr(x - 22, 220, 44, 34, 6, on ? '#ffe39a' : '#5d5d5d');
+      if (on) { const l = g.createRadialGradient(x, 237, 5, x, 237, 90); l.addColorStop(0, 'rgba(255,227,154,.6)'); l.addColorStop(1, 'rgba(255,227,154,0)'); g.fillStyle = l; g.fillRect(x - 90, 150, 180, 180); } });
+  }
+  return (picCache[kind] = c.toDataURL('image/jpeg', 0.85));
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import * as store from '../store.js';
-import { MessageSheet, useToast } from '../components.jsx';
+import { MessageSheet, useToast, Attachments } from '../components.jsx';
 import { addDays, today, dayLabel, hh, durText, freeHours, room, overlaps, confirmText, quoteText, money, uid } from '../util.js';
 
 export const quoteUrl = token => `${location.origin}${location.pathname}#/quote/${encodeURIComponent(token)}`;
@@ -69,6 +69,7 @@ function Request({ job, profile, jobs, reload, onMessage }) {
         <p dir="ltr" style={{ textAlign: 'right' }}>{job.phone}</p>
         {job.address && <p>{job.address}</p>}
         {job.note && <p>״{job.note}״</p>}
+        <Attachments list={job.attachments} />
       </div>
       <div className="pick">
         <div><label htmlFor={`d-${job.id}`}>יום</label>

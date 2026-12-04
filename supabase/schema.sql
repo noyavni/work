@@ -25,6 +25,7 @@ create table if not exists jobs (
   price numeric(10,2), price_note text,  -- quote for the client
   quote_status text check (quote_status in ('sent','accepted','declined')),
   quote_token uuid not null default gen_random_uuid() unique,  -- the client's private link to the quote
+  attachments jsonb not null default '[]',  -- [{path, type, name}] photos and videos the client uploaded
   created_at timestamptz default now()
 );
 create index if not exists jobs_owner_day on jobs (owner, day);
@@ -38,6 +39,7 @@ alter table jobs add column if not exists price numeric(10,2);
 alter table jobs add column if not exists price_note text;
 alter table jobs add column if not exists quote_status text check (quote_status in ('sent','accepted','declined'));
 alter table jobs add column if not exists quote_token uuid not null default gen_random_uuid() unique;
+alter table jobs add column if not exists attachments jsonb not null default '[]';
 
 -- Each professional sees and changes only their own rows.
 alter table profiles enable row level security;
@@ -69,7 +71,9 @@ language sql security definer set search_path = public stable as $$
   where p.slug = p_slug and j.status not in ('declined','transferred') and j.day between p_from and p_to
 $$;
 
-create or replace function book_request(p_slug text, p_day date, p_start time, p_end time, p_name text, p_phone text, p_address text, p_note text)
+drop function if exists book_request(text, date, time, time, text, text, text, text);
+create or replace function book_request(p_slug text, p_day date, p_start time, p_end time, p_name text, p_phone text, p_address text, p_note text,
+                                        p_files jsonb default '[]')
 returns uuid language plpgsql security definer set search_path = public as $$
 declare v_owner uuid; v_hours jsonb; v_span jsonb; v_id uuid;
 begin
@@ -90,8 +94,13 @@ begin
              and p_start < end_time and start_time < p_end) then
     raise exception 'taken';
   end if;
-  insert into jobs (owner, day, start_time, end_time, kind, status, client_name, phone, address, note)
-  values (v_owner, p_day, p_start, p_end, 'request', 'pending', left(p_name,80), left(p_phone,20), left(p_address,160), left(p_note,500))
+  -- photos and videos: at most 5, each already uploaded under this professional's folder
+  if jsonb_typeof(coalesce(p_files, '[]')) <> 'array' or jsonb_array_length(coalesce(p_files, '[]')) > 5
+     or exists (select 1 from jsonb_array_elements(coalesce(p_files, '[]')) f
+                where f->>'path' not like p_slug || '/%' or f->>'path' like '%..%') then raise exception 'bad files'; end if;
+  insert into jobs (owner, day, start_time, end_time, kind, status, client_name, phone, address, note, attachments)
+  values (v_owner, p_day, p_start, p_end, 'request', 'pending', left(p_name,80), left(p_phone,20), left(p_address,160), left(p_note,500),
+          coalesce(p_files, '[]'))
   returning id into v_id;
   return v_id;
 end $$;
@@ -119,5 +128,26 @@ begin
 end $$;
 
 grant execute on function public_profile(text), public_busy(text, date, date),
-  book_request(text, date, time, time, text, text, text, text),
+  book_request(text, date, time, time, text, text, text, text, jsonb),
   public_quote(uuid), quote_respond(uuid, boolean) to anon, authenticated;
+
+-- Photos and videos from clients: a private bucket. Clients (not logged in) may only add files under a real
+-- professional's folder (<slug>/...); the professional may view and delete only files attached to their own jobs.
+do $$ begin
+  if exists (select 1 from pg_namespace where nspname = 'storage') then
+    insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+    values ('attachments', 'attachments', false, 52428800, array['image/*', 'video/*'])
+    on conflict (id) do update set file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+    drop policy if exists attachments_upload on storage.objects;
+    create policy attachments_upload on storage.objects for insert to anon, authenticated
+      with check (bucket_id = 'attachments' and exists (select 1 from public.profiles p where p.slug = (storage.foldername(name))[1]));
+    drop policy if exists attachments_read on storage.objects;
+    create policy attachments_read on storage.objects for select to authenticated
+      using (bucket_id = 'attachments' and exists (select 1 from public.jobs j where j.owner = auth.uid()
+             and j.attachments @> jsonb_build_array(jsonb_build_object('path', name))));
+    drop policy if exists attachments_delete on storage.objects;
+    create policy attachments_delete on storage.objects for delete to authenticated
+      using (bucket_id = 'attachments' and exists (select 1 from public.jobs j where j.owner = auth.uid()
+             and j.attachments @> jsonb_build_array(jsonb_build_object('path', name))));
+  end if;
+end $$;

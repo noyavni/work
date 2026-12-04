@@ -41,6 +41,20 @@ alter table jobs add column if not exists quote_status text check (quote_status 
 alter table jobs add column if not exists quote_token uuid not null default gen_random_uuid() unique;
 alter table jobs add column if not exists attachments jsonb not null default '[]';
 
+-- What the professional keeps about a client, keyed by phone digits: edited details, returning, favorite.
+create table if not exists clients (
+  owner uuid not null references profiles on delete cascade,
+  phone_key text not null,
+  name text, phone text, city text, address text, note text,
+  is_returning boolean not null default false,
+  favorite boolean not null default false,  -- gets priority
+  updated_at timestamptz default now(),
+  primary key (owner, phone_key)
+);
+alter table clients enable row level security;
+drop policy if exists own_clients on clients;
+create policy own_clients on clients for all using (owner = auth.uid()) with check (owner = auth.uid());
+
 -- Each professional sees and changes only their own rows.
 alter table profiles enable row level security;
 alter table jobs enable row level security;

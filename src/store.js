@@ -249,6 +249,30 @@ export async function blockDays(blocks) {
   const { error } = await sb.from('jobs').insert(blocks.map(b => { const r = toRow(b); delete r.id; return { ...r, owner: user.id }; }));
   if (error) throw error;
 }
+// ---------- owner: client records ----------
+export async function listClients() {
+  if (!sb) return Object.values(local.clients || {});
+  const { data, error } = await sb.from('clients').select('*');
+  if (error) throw error;
+  return data.map(r => ({ key: r.phone_key, name: r.name || '', phone: r.phone || '', city: r.city || '', address: r.address || '', note: r.note || '', returning: r.is_returning, favorite: r.favorite }));
+}
+// Saves a client; when the phone changed, the record moves to the new number.
+export async function saveClient(c, oldKey) {
+  if (!sb) { local.clients = { ...(local.clients || {}) }; if (oldKey && oldKey !== c.key) delete local.clients[oldKey]; local.clients[c.key] = c; saveLocal(); return; }
+  const user = await getUser();
+  const { error } = await sb.from('clients').upsert({ owner: user.id, phone_key: c.key, name: c.name, phone: c.phone, city: c.city, address: c.address, note: c.note,
+    is_returning: !!c.returning, favorite: !!c.favorite, updated_at: new Date().toISOString() });
+  if (error) throw error;
+  if (oldKey && oldKey !== c.key) await sb.from('clients').delete().eq('phone_key', oldKey);
+}
+// Same change on many jobs at once, e.g. a client's new name or phone.
+export async function updateJobs(ids, patch) {
+  if (!ids.length) return;
+  if (!sb) { local.jobs = local.jobs.map(j => ids.includes(j.id) ? { ...j, ...patch } : j); saveLocal(); return; }
+  const row = {}; if ('clientName' in patch) row.client_name = patch.clientName; if ('phone' in patch) row.phone = patch.phone; if ('address' in patch) row.address = patch.address;
+  const { error } = await sb.from('jobs').update(row).in('id', ids);
+  if (error) throw error;
+}
 export async function deleteJobs(ids) {
   if (!sb) { local.jobs = local.jobs.filter(j => !ids.includes(j.id)); saveLocal(); return; }
   const { error } = await sb.from('jobs').delete().in('id', ids);

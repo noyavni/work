@@ -61,5 +61,28 @@ export const colleagueText = (p, j, c) => [
 export const transferClientText = (p, j, c) => `${hi(j)}, עדכון קטן: העבודה ${whenWord(j.day)} ב-${hh(j.start)}${at(j)} תתבצע על ידי ${c.name}${c.trade ? ` (${c.trade})` : ''}. המועד נשאר כמו שקבענו.\nהטלפון: ${c.phone}\nאם יש שאלות, אפשר לכתוב לי או ישירות ל${firstName(c.name)}.\n${sign(p)}`;
 export const reminderText = (p, j) => `${hi(j)}, רק תזכורת קטנה: נתראה מחר ב-${hh(j.start)}${at(j)}.\nאם משהו השתנה, לכתוב לי ונסתדר.\n${sign(p)}`;
 
+// Clients are matched by phone digits. The city is the part after the last comma of the address.
+export const phoneKey = p => String(p || '').replace(/\D/g, '').replace(/^972/, '0');
+export const cityOf = a => { const parts = String(a || '').split(',').map(x => x.trim()).filter(Boolean); return parts.length > 1 ? parts.at(-1) : ''; };
+// One list of clients: built from the calendar, with what the owner saved about each one on top.
+export function buildClients(jobs, saved = []) {
+  const rec = new Map(saved.map(c => [c.key, c]));
+  const map = new Map();
+  for (const j of jobs) {
+    if (!j.phone || j.kind === 'block' || j.status === 'declined') continue;
+    const k = phoneKey(j.phone);
+    const c = map.get(k) || { key: k, name: j.clientName, phone: j.phone, address: j.address, jobs: [] };
+    c.jobs.push(j); if (j.clientName) c.name = j.clientName; if (j.address) c.address = j.address;
+    map.set(k, c);
+  }
+  for (const r of saved) if (!map.has(r.key)) map.set(r.key, { key: r.key, jobs: [] });
+  return [...map.values()].map(c => {
+    const r = rec.get(c.key) || {};
+    const jobsSorted = c.jobs.sort((a, b) => b.day.localeCompare(a.day) || b.start - a.start);
+    const address = r.address || c.address || '';
+    return { ...c, jobs: jobsSorted, name: r.name || c.name || '', phone: r.phone || c.phone, address, city: r.city || cityOf(address),
+      note: r.note || '', returning: !!r.returning, favorite: !!r.favorite, saved: !!rec.get(c.key) };
+  });
+}
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 export const slugify = s => (s || '').trim().toLowerCase().replace(/[^a-z0-9֐-׿]+/g, '-').replace(/^-|-$/g, '') || uid();

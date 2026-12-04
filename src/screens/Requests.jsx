@@ -1,19 +1,23 @@
 import { useState } from 'react';
 import * as store from '../store.js';
 import { MessageSheet, useToast, Attachments } from '../components.jsx';
-import { addDays, today, dayLabel, hh, durText, freeHours, room, overlaps, confirmText, quoteText, money, uid } from '../util.js';
+import { addDays, today, dayLabel, hh, durText, freeHours, room, overlaps, confirmText, quoteText, money, uid, phoneKey, cityOf } from '../util.js';
 
 export const quoteUrl = token => `${location.origin}${location.pathname}#/quote/${encodeURIComponent(token)}`;
 
-export default function Requests({ profile, jobs, reload }) {
+export default function Requests({ profile, jobs, clients = [], reload }) {
   const [msg, setMsg] = useState(null);
-  const pending = jobs.filter(j => j.status === 'pending').sort((a, b) => a.day.localeCompare(b.day) || a.start - b.start);
+  // Favorite clients get priority: their requests come first.
+  const recs = new Map(clients.map(c => [c.key, c]));
+  const who = j => recs.get(phoneKey(j.phone)) || {};
+  const pending = jobs.filter(j => j.status === 'pending')
+    .sort((a, b) => (!!who(b).favorite - !!who(a).favorite) || a.day.localeCompare(b.day) || a.start - b.start);
   return (
     <>
       <header className="top"><div className="bar"><div><h1>בקשות לאישור</h1>
         <p>{pending.length ? `${pending.length} לקוחות מחכים לתשובה` : 'אין בקשות שמחכות'}</p></div></div></header>
       <main>
-        {pending.length ? pending.map(j => <Request key={j.id} job={j} profile={profile} jobs={jobs} reload={reload} onMessage={setMsg} />)
+        {pending.length ? pending.map(j => <Request key={j.id} job={j} who={who(j)} profile={profile} jobs={jobs} reload={reload} onMessage={setMsg} />)
           : <div className="empty">כשלקוח יבחר שעה בקישור שלך, הבקשה תופיע כאן.<br /><a href="#/settings">לקישור שלך</a></div>}
       </main>
       <MessageSheet msg={msg} onClose={() => setMsg(null)} />
@@ -21,7 +25,7 @@ export default function Requests({ profile, jobs, reload }) {
   );
 }
 
-function Request({ job, profile, jobs, reload, onMessage }) {
+function Request({ job, who, profile, jobs, reload, onMessage }) {
   const toast = useToast();
   const [day, setDay] = useState(job.day);
   const [start, setStart] = useState(job.start);
@@ -62,10 +66,12 @@ function Request({ job, profile, jobs, reload, onMessage }) {
   };
   const changed = day !== job.day || start !== job.start;
   return (
-    <div className="card">
+    <div className={`card ${who.favorite ? 'fav' : ''}`}>
       <div className="when">{dayLabel(job.day)}, {hh(job.start)}</div>
       <div className="job pending" style={{ minHeight: 0 }}>
-        <h3>{job.clientName}<span className="tag">ממתין לאישור</span></h3>
+        <h3>{who.name || job.clientName}{(who.city || cityOf(job.address)) && <span className="city"> · {who.city || cityOf(job.address)}</span>}<span className="tag">ממתין לאישור</span></h3>
+        {(who.favorite || who.returning) && <p className="badges">{who.favorite && <span className="badge-fav">⭐ לקוח מועדף · עדיפות</span>}{who.returning && <span className="badge-ret">↻ לקוח חוזר</span>}</p>}
+        {who.note && <p className="note">📝 {who.note}</p>}
         <p dir="ltr" style={{ textAlign: 'right' }}>{job.phone}</p>
         {job.address && <p>{job.address}</p>}
         {job.note && <p>״{job.note}״</p>}

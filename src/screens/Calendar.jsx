@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import * as store from '../store.js';
 import { Sheet, MessageSheet, useToast, Logo, copy, Attachments } from '../components.jsx';
 import { Colleagues } from './Settings.jsx';
-import { DAY_NAMES, addDays, today, parseDay, dayLabel, hh, durText, hoursFor, holding, isPast, overlaps, room, freeHours, confirmText, reminderText, waLink, colleagueText, transferClientText, money } from '../util.js';
+import { DAY_NAMES, addDays, today, parseDay, dayLabel, hh, durText, hoursFor, holding, isPast, overlaps, room, freeHours, confirmText, reminderText, waLink, colleagueText, transferClientText, money, phoneKey } from '../util.js';
 
-export default function Calendar({ profile, jobs, reload, setProfile }) {
+export default function Calendar({ profile, jobs, clients = [], reload, setProfile }) {
+  const favs = new Set(clients.filter(c => c.favorite).map(c => c.key));
   const [from, setFrom] = useState(today());
   const [sel, setSel] = useState(today());
   const [add, setAdd] = useState(null);      // hour clicked for a new item
@@ -98,7 +99,7 @@ export default function Calendar({ profile, jobs, reload, setProfile }) {
                   </div>
                 ) : (
                   <div className="slot">
-                    <JobCard job={r.job} onOpen={() => r.job.status === 'pending' ? (location.hash = '#/requests') : setOpen(r.job)} />
+                    <JobCard job={r.job} fav={favs.has(phoneKey(r.job.phone))} onOpen={() => r.job.status === 'pending' ? (location.hash = '#/requests') : setOpen(r.job)} />
                     <button className="quick" onClick={() => setTransfer(r.job)} aria-label={`העברת העבודה ב-${hh(r.job.start)} לקולגה`}>העברה</button>
                   </div>
                 )}
@@ -136,12 +137,12 @@ export default function Calendar({ profile, jobs, reload, setProfile }) {
   );
 }
 
-export function JobCard({ job, onOpen }) {
+export function JobCard({ job, onOpen, fav }) {
   const cls = job.kind === 'block' ? 'block' : job.status === 'pending' ? 'pending' : '';
   const tag = job.kind === 'block' ? 'חסום' : job.status === 'pending' ? 'ממתין לאישור' : 'מאושר';
   return (
     <button className={`job ${cls}`} onClick={onOpen}>
-      <h3>{job.title || job.note || (job.kind === 'block' ? 'זמן חסום' : 'פנייה מלקוח')}<span className="tag">{tag}</span></h3>
+      <h3>{fav && <span aria-label="לקוח מועדף">⭐ </span>}{job.title || job.note || (job.kind === 'block' ? 'זמן חסום' : 'פנייה מלקוח')}<span className="tag">{tag}</span></h3>
       {(job.clientName || job.phone) && <p>{[job.clientName, job.phone].filter(Boolean).join(' · ')}</p>}
       {job.address && <p>{job.address}</p>}
       {job.attachments?.length > 0 && <p>📎 {job.attachments.length === 1 ? (job.attachments[0].type === 'video' ? 'סרטון מצורף' : 'תמונה מצורפת') : `${job.attachments.length} קבצים מצורפים`}</p>}

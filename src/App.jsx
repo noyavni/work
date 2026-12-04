@@ -27,6 +27,7 @@ function Owner({ page }) {
   const [user, setUser] = useState(undefined);
   const [profile, setProfile] = useState(undefined);
   const [jobs, setJobs] = useState([]);
+  const [clients, setClients] = useState([]);
   const [error, setError] = useState('');
 
   useEffect(() => { store.getUser().then(setUser); return store.onAuth(setUser); }, []);
@@ -34,7 +35,7 @@ function Owner({ page }) {
     if (!user) return;
     store.getProfile().then(setProfile).catch(e => setError(e.message));
   }, [user]);
-  const reload = useCallback(() => store.listJobs().then(setJobs).catch(e => setError(e.message)), []);
+  const reload = useCallback(() => Promise.all([store.listJobs(), store.listClients()]).then(([j, c]) => { setJobs(j); setClients(c); }).catch(e => setError(e.message)), []);
   useEffect(() => { if (!user || !profile) return; reload(); return store.watchJobs(reload); }, [user, profile, reload]);
 
   if (user === undefined || (user && profile === undefined)) return <div className="center muted">טוען…</div>;
@@ -42,7 +43,7 @@ function Owner({ page }) {
   if (!profile) return <Settings onboarding profile={null} onSaved={setProfile} />;
 
   const pending = jobs.filter(j => j.status === 'pending').length;
-  const props = { profile, jobs, reload, setProfile };
+  const props = { profile, jobs, clients, reload, setProfile };
   const screens = { calendar: Calendar, requests: Requests, clients: Clients, settings: Settings };
   const Screen = screens[page] || Calendar;
   const tabs = [['calendar', 'יומן', 'cal'], ['requests', 'בקשות', 'inbox'], ['clients', 'לקוחות', 'people'], ['settings', 'הגדרות', 'gear']];

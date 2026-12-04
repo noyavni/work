@@ -66,7 +66,7 @@ export default function Booking({ slug }) {
           <div className="cols">
             <section>
               <h2>{day ? dayLabel(day) : 'אין ימים פנויים'}</h2>
-              <p className="muted" style={{ margin: '4px 0 12px' }}>שעות פנויות בכחול. שעות תפוסות מחוקות.</p>
+              <p className="muted" style={{ margin: '4px 0 12px' }}>שעות פנויות במסגרת. שעות תפוסות מחוקות.</p>
               <div className="hours">
                 {slots.map(h => overlaps(busy, day, h, 1)
                   ? <button key={h} className="tk" disabled>{hh(h)}<small>תפוס</small></button>

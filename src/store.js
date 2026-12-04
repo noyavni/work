@@ -30,7 +30,7 @@ function loadLocal() {
   try { const v = JSON.parse(localStorage.getItem(LS)); if (v && v.profile && Array.isArray(v.jobs)) return v; } catch { /* fall through */ }
   const t = today(), work = n => { let k = t; while (n > 0) { k = addDays(k, 1); if (new Date(k + 'T12:00').getDay() !== 6) n--; } return k; }, d1 = work(1), d2 = work(2);
   return {
-    profile: { name: 'אבי חשמל', trade: 'חשמלאי', phone: '050-5550100', slug: 'avi', hours: DEFAULT_HOURS },
+    profile: { name: 'מור חשמל', trade: 'חשמלאי', phone: '050-5550100', slug: 'mor', hours: DEFAULT_HOURS },
     jobs: [
       { id: 'ex1', day: d1, start: 8, duration: 2, kind: 'job', status: 'approved', title: 'בדיקת מערכת חשמל', clientName: 'רונית כהן', phone: '052-5550134', address: 'הרצל 12, רחובות', note: '' },
       { id: 'ex2', day: d1, start: 12, duration: 1, kind: 'block', status: 'approved', title: 'איסוף ציוד מהספק' },

@@ -59,3 +59,14 @@ const paths = {
 export const Icon = ({ name }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>
 );
+
+// MOR Electric mark, drawn as SVG so it stays sharp and follows light and dark themes.
+export const Logo = () => (
+  <svg viewBox="0 0 200 200" role="img" aria-label="MOR Electric">
+    <rect x="52" y="8" width="96" height="96" rx="14" fill="none" stroke="currentColor" strokeWidth="3" />
+    <text x="100" y="70" textAnchor="middle" fontFamily="'Helvetica Neue', Arial, sans-serif" fontSize="44" fill="currentColor">M</text>
+    <circle cx="100" cy="88" r="4" fill="var(--copper)" />
+    <text x="104" y="146" textAnchor="middle" fontFamily="'Helvetica Neue', Arial, sans-serif" fontSize="19" letterSpacing="9" fill="currentColor" direction="ltr">MOR</text>
+    <text x="102" y="176" textAnchor="middle" fontFamily="'Helvetica Neue', Arial, sans-serif" fontSize="14" letterSpacing="4.5" fill="var(--copper)" direction="ltr">ELECTRIC</text>
+  </svg>
+);

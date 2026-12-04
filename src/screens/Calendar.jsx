@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import * as store from '../store.js';
-import { Sheet, MessageSheet, useToast } from '../components.jsx';
+import { Sheet, MessageSheet, useToast, Logo } from '../components.jsx';
 import { DAY_NAMES, addDays, today, parseDay, dayLabel, hh, durText, hoursFor, holding, isPast, overlaps, room, freeHours, confirmText, reminderText, waLink } from '../util.js';
 
 export default function Calendar({ profile, jobs, reload }) {
@@ -85,6 +85,7 @@ export default function Calendar({ profile, jobs, reload }) {
                 <a className="btn pri" href={waLink(j.phone, reminderText(profile, j))} target="_blank" rel="noopener">שליחה בוואטסאפ</a>
               </div>
             )) : <div className="empty">אין מחר עבודות מאושרות עם טלפון.</div>}
+            <div className="brand"><Logo /></div>
           </aside>
         </div>
       </main>

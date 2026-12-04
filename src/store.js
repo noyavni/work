@@ -2,7 +2,7 @@
 //  - Supabase, when VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are set (real accounts, shared data)
 //  - local demo, otherwise (everything in this browser's localStorage)
 import { createClient } from '@supabase/supabase-js';
-import { DEFAULT_HOURS, addDays, today, overlaps, uid } from './util.js';
+import { DEFAULT_HOURS, addDays, today, overlaps, uid, freeHours } from './util.js';
 
 const URL = import.meta.env.VITE_SUPABASE_URL;
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -30,17 +30,39 @@ const toRow = j => ({
 // ---------- local demo backend ----------
 const LS = 'yoman.app.v1';
 const listeners = new Set();
+// Random client requests for the demo, each in a free working hour within the next two weeks.
+const FIRST = ['נועה', 'איתי', 'מיכל', 'עומר', 'שרה', 'דוד', 'ליאת', 'אורי', 'תמר', 'רועי', 'הילה', 'משה', 'ענבל', 'גיא', 'רחל', 'אבי', 'שני', 'יעל', 'עידו', 'מאיה'];
+const LAST = ['כהן', 'לוי', 'מזרחי', 'פרץ', 'ביטון', 'אזולאי', 'פרידמן', 'שפירא', 'גולן', 'בן דוד', 'אוחיון', 'קפלן', 'רוזן', 'חדד'];
+const STREETS = ['הרצל', 'ויצמן', 'בן גוריון', 'רוטשילד', 'הנשיא', 'ז׳בוטינסקי', 'הדקל', 'האלה', 'הגפן', 'יעקב', 'סירקין', 'מוסקוביץ'];
+const CITIES = ['רחובות', 'נס ציונה', 'יבנה', 'ראשון לציון', 'גדרה', 'מזכרת בתיה'];
+const NOTES = ['המפסק בלוח קופץ כל כמה ימים', 'שקע במטבח לא עובד', 'התקנת גוף תאורה בסלון', 'הוספת שקע במרפסת', 'החלפת לוח חשמל ישן', 'נקודה למזגן בחדר שינה',
+  'תאורה בחצר שלא נדלקת', 'בדיקת חשמל לפני כניסה לדירה', 'התקנת מאוורר תקרה', 'ריח שרוף מאחד השקעים', 'הארקה לדוד שמש', 'החלפת מפסק פחת', 'עמדת טעינה לרכב חשמלי', 'נורות שמהבהבות בכל הבית'];
+const pickOne = a => a[Math.floor(Math.random() * a.length)];
+function addSamples(data, n) {
+  for (let i = 0, tries = 0; i < n && tries < 200; tries++) {
+    const day = addDays(today(), 1 + Math.floor(Math.random() * 14));
+    const free = freeHours(data.profile, data.jobs, day); if (!free.length) continue;
+    const name = `${pickOne(FIRST)} ${pickOne(LAST)}`;
+    data.jobs.push({ id: uid(), day, start: pickOne(free), duration: 1, kind: 'request', status: 'pending', title: '', clientName: name,
+      phone: `05${pickOne([0, 2, 3, 4, 8])}-555${String(Math.floor(Math.random() * 10000)).padStart(4, '0')}`,
+      address: `${pickOne(STREETS)} ${1 + Math.floor(Math.random() * 60)}, ${pickOne(CITIES)}`, note: pickOne(NOTES) });
+    i++;
+  }
+  return data;
+}
 function loadLocal() {
   try {
     const v = JSON.parse(localStorage.getItem(LS));
     if (v && v.profile && Array.isArray(v.jobs)) {
       // One-time: send every upcoming approved client job back to the requests screen for approval again.
       if (!v.reapprove1) { const t = today(); v.jobs = v.jobs.map(j => j.kind !== 'block' && j.status === 'approved' && j.day >= t ? { ...j, status: 'pending' } : j); v.reapprove1 = true; localStorage.setItem(LS, JSON.stringify(v)); }
+      // One-time: ten random client requests to try the requests screen with.
+      if (!v.sample10) { addSamples(v, 10); v.sample10 = true; localStorage.setItem(LS, JSON.stringify(v)); }
       return v;
     }
   } catch { /* fall through */ }
   const t = today(), work = n => { let k = t; while (n > 0) { k = addDays(k, 1); if (new Date(k + 'T12:00').getDay() !== 6) n--; } return k; }, d1 = work(1), d2 = work(2);
-  return {
+  return addSamples({
     profile: { name: 'מור חשמל', trade: 'חשמלאי', phone: '050-5550100', slug: 'mor', hours: DEFAULT_HOURS, colleagues: [
       { id: 'c1', name: 'אלון לוי', trade: 'חשמלאי', phone: '054-5550188' },
       { id: 'c2', name: 'שירן דהן', trade: 'חשמלאית', phone: '052-5550145' },
@@ -52,11 +74,13 @@ function loadLocal() {
       { id: 'ex4', day: d2, start: 9, duration: 3, kind: 'job', status: 'pending', title: 'החלפת לוח חשמל', clientName: 'יוסי מזרחי', phone: '053-5550121', address: 'הדקל 7, יבנה', note: '' },
       { id: 'ex5', day: addDays(t, -6), start: 10, duration: 1, kind: 'job', status: 'approved', title: 'התקנת שקע במטבח', clientName: 'רונית כהן', phone: '052-5550134', address: 'הרצל 12, רחובות', note: '' },
     ],
-    reapprove1: true,
-  };
+    reapprove1: true, sample10: true,
+  }, 10);
 }
 let local = mode === 'local' ? loadLocal() : null;
 const saveLocal = () => { try { localStorage.setItem(LS, JSON.stringify(local)); } catch { /* storage full or blocked */ } listeners.forEach(f => f()); };
+// Keep the first seed, so random sample requests don't change on every reload.
+if (local) { try { if (!localStorage.getItem(LS)) localStorage.setItem(LS, JSON.stringify(local)); } catch { /* blocked */ } }
 window.addEventListener?.('storage', e => { if (e.key === LS && mode === 'local') { local = loadLocal(); listeners.forEach(f => f()); } });
 
 // ---------- auth ----------
@@ -170,6 +194,7 @@ export async function quoteRespond(token, accept) {
   if (error) throw new Error(/not open/.test(error.message) ? 'not open' : error.message);
   return data;
 }
+export function addDemoRequests(n = 10) { if (!sb) { addSamples(local, n); saveLocal(); } }
 export function resetDemo() { if (!sb) { localStorage.removeItem(LS); local = loadLocal(); saveLocal(); } }
 
 // Block whole days: fills every free working hour of each day with a block. Booked jobs stay as they are.

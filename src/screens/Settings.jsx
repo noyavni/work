@@ -81,7 +81,8 @@ export default function Settings({ profile, setProfile, onSaved, onboarding }) {
             <h2 style={{ marginTop: 28 }}>חשבון</h2>
             {store.mode === 'local'
               ? <><p className="muted">מצב הדגמה. כדי שלקוחות מבחוץ יוכלו לקבוע תור, צריך לחבר שרת (Supabase).</p>
-                <button onClick={() => { store.resetDemo(); location.reload(); }}>איפוס נתוני הדגמה</button></>
+                <div className="row-gap"><button onClick={() => { store.addDemoRequests(10); toast('נוספו 10 בקשות לדוגמה'); }}>הוספת 10 בקשות לדוגמה</button>
+                <button onClick={() => { store.resetDemo(); location.reload(); }}>איפוס נתוני הדגמה</button></div></>
               : <button onClick={() => store.signOut()}>התנתקות</button>}
             {profile?.phone && <p className="small muted" style={{ marginTop: 16 }}>בדיקה: <a href={waLink(profile.phone, 'בדיקה')} target="_blank" rel="noopener">שליחת הודעת וואטסאפ לעצמי</a></p>}
           </aside>}

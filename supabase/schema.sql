@@ -13,15 +13,14 @@ create table if not exists profiles (
 create table if not exists jobs (
   id uuid primary key default gen_random_uuid(),
   owner uuid not null references profiles on delete cascade,
-  day date not null,
-  start numeric not null,
-  duration numeric not null default 1,
+  starts_at timestamptz not null,
+  ends_at timestamptz not null check (ends_at > starts_at),
   kind text not null check (kind in ('job','block','request')),
   status text not null check (status in ('pending','approved','declined')),
   title text, client_name text, phone text, address text, note text,
   created_at timestamptz default now()
 );
-create index if not exists jobs_owner_day on jobs (owner, day);
+create index if not exists jobs_owner_starts on jobs (owner, starts_at);
 
 -- Each professional sees and changes only their own rows.
 alter table profiles enable row level security;
@@ -42,32 +41,33 @@ language sql security definer set search_path = public stable as $$
   select name, trade, hours from profiles where slug = p_slug
 $$;
 
-create or replace function public_busy(p_slug text, p_from date, p_to date)
-returns table (day date, start numeric, duration numeric)
+create or replace function public_busy(p_slug text, p_from timestamptz, p_to timestamptz)
+returns table (starts_at timestamptz, ends_at timestamptz)
 language sql security definer set search_path = public stable as $$
-  select j.day, j.start, j.duration from jobs j join profiles p on p.id = j.owner
-  where p.slug = p_slug and j.status <> 'declined' and j.day between p_from and p_to
+  select j.starts_at, j.ends_at from jobs j join profiles p on p.id = j.owner
+  where p.slug = p_slug and j.status <> 'declined' and j.ends_at > p_from and j.starts_at < p_to
 $$;
 
-create or replace function book_request(p_slug text, p_day date, p_start numeric, p_name text, p_phone text, p_address text, p_note text)
+create or replace function book_request(p_slug text, p_starts_at timestamptz, p_ends_at timestamptz, p_name text, p_phone text, p_address text, p_note text)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare v_owner uuid; v_id uuid;
 begin
   select id into v_owner from profiles where slug = p_slug;
   if v_owner is null then raise exception 'not found'; end if;
-  if p_day < current_date or p_day > current_date + 31 then raise exception 'out of range'; end if;
+  if p_starts_at < now() or p_starts_at > now() + interval '32 days'
+     or p_ends_at <= p_starts_at or p_ends_at > p_starts_at + interval '4 hours' then raise exception 'out of range'; end if;
   if length(coalesce(p_name,'')) = 0 or length(regexp_replace(coalesce(p_phone,''), '\D', '', 'g')) < 9 then raise exception 'missing details'; end if;
   -- lock the owner's row so two clients can't grab the same hour at once
   perform 1 from profiles where id = v_owner for update;
-  if exists (select 1 from jobs where owner = v_owner and day = p_day and status <> 'declined'
-             and p_start < start + duration and start < p_start + 1) then
+  if exists (select 1 from jobs where owner = v_owner and status <> 'declined'
+             and p_starts_at < ends_at and starts_at < p_ends_at) then
     raise exception 'taken';
   end if;
-  insert into jobs (owner, day, start, duration, kind, status, client_name, phone, address, note)
-  values (v_owner, p_day, p_start, 1, 'request', 'pending', left(p_name,80), left(p_phone,20), left(p_address,160), left(p_note,500))
+  insert into jobs (owner, starts_at, ends_at, kind, status, client_name, phone, address, note)
+  values (v_owner, p_starts_at, p_ends_at, 'request', 'pending', left(p_name,80), left(p_phone,20), left(p_address,160), left(p_note,500))
   returning id into v_id;
   return v_id;
 end $$;
 
-grant execute on function public_profile(text), public_busy(text, date, date),
-  book_request(text, date, numeric, text, text, text, text) to anon, authenticated;
+grant execute on function public_profile(text), public_busy(text, timestamptz, timestamptz),
+  book_request(text, timestamptz, timestamptz, text, text, text, text) to anon, authenticated;

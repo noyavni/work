@@ -52,7 +52,6 @@ export default function Calendar({ profile, jobs, reload }) {
               <button key={k} className={k === sel ? 'on' : ''} aria-pressed={k === sel} onClick={() => setSel(k)}>
                 <small>{k === today() ? 'היום' : DAY_NAMES[d.getDay()]}</small>
                 <b>{d.getDate()}.{d.getMonth() + 1}</b>
-                <small>{!sp ? 'סגור' : pend ? `${pend} לאישור` : `${freeHours(profile, jobs, k).length} פנויות`}</small>
                 <span className="load"><i style={{ width: sp ? `${Math.min(100, used / (sp[1] - sp[0]) * 100)}%` : 0 }} /></span>
               </button>
             );

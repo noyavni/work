@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import * as store from '../store.js';
 import { MessageSheet, useToast } from '../components.jsx';
-import { addDays, today, dayLabel, hh, durText, freeHours, room, overlaps } from '../util.js';
+import { addDays, today, dayLabel, hh, durText, freeHours, room, overlaps, confirmText } from '../util.js';
 
 export default function Requests({ profile, jobs, reload }) {
   const [msg, setMsg] = useState(null);
@@ -36,7 +36,7 @@ function Request({ job, profile, jobs, reload, onMessage }) {
     try {
       const saved = { ...job, day, start, duration: dur, status: 'approved', kind: 'job' };
       await store.saveJob(saved); reload();
-      onMessage({ title: `אישור ל${job.clientName}`, text: `שלום ${job.clientName}, כאן ${profile.name}. התור שלך אושר: ${dayLabel(day)} בשעה ${hh(start)}${job.address ? `, ${job.address}` : ''}. נתראה!`, phone: job.phone });
+      onMessage({ title: `אישור ל${job.clientName}`, text: confirmText(profile, saved), phone: job.phone });
     } catch (e) { toast(e.message || 'השמירה נכשלה'); setBusy(false); }
   };
   const decline = async () => {

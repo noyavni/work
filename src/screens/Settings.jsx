@@ -29,7 +29,7 @@ export default function Settings({ profile, setProfile, onSaved, onboarding }) {
     setSaving(false);
   };
   const url = profile?.slug ? bookingUrl(profile.slug) : '';
-  const share = `שלום, כאן ${profile?.name}. אפשר לקבוע איתי תור כאן: ${url}`;
+  const share = `היי, כאן ${(profile?.name || '').split(' ')[0]}. אפשר לבחור פה יום ושעה שנוחים לך, ואני מאשר/ת: ${url}`;
 
   return (
     <>

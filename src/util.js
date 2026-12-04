@@ -35,8 +35,14 @@ export function room(profile, jobs, day, start, skipId) {
 export const waLink = (phone, text) => `https://wa.me/972${String(phone || '').replace(/\D/g, '').replace(/^0/, '')}?text=${encodeURIComponent(text)}`;
 export const telLink = phone => `tel:${String(phone || '').replace(/[^\d+]/g, '')}`;
 
-export const confirmText = (p, j) => `שלום ${j.clientName || ''}, כאן ${p.name}. התור שלך אושר: ${dayLabel(j.day)} בשעה ${hh(j.start)}${j.address ? `, ${j.address}` : ''}. נתראה!`;
-export const reminderText = (p, j) => `שלום ${j.clientName || ''}, כאן ${p.name}. תזכורת: מחר, ${dayLabel(j.day)}, בשעה ${hh(j.start)} אגיע${j.address ? ` ל${j.address}` : ''}. לשינוי מועד אפשר להשיב להודעה.`;
+// Messages to clients: short, warm, first names, the way you'd text someone yourself.
+const firstName = n => (n || '').trim().split(/\s+/)[0] || '';
+const hi = j => (firstName(j.clientName) ? `היי ${firstName(j.clientName)}` : 'היי');
+const sign = p => firstName(p.name);
+const at = j => (j.address ? ` ב${j.address}` : '');
+const whenWord = k => (k === today() ? 'היום' : k === addDays(today(), 1) ? 'מחר' : `ב${dayLabel(k)}`);
+export const confirmText = (p, j) => `${hi(j)}, קבענו! נתראה ${whenWord(j.day)} ב-${hh(j.start)}${at(j)}.\nאם משהו משתנה, פשוט לכתוב לי כאן.\n${sign(p)}`;
+export const reminderText = (p, j) => `${hi(j)}, רק תזכורת קטנה: נתראה מחר ב-${hh(j.start)}${at(j)}.\nאם משהו השתנה, לכתוב לי ונסתדר.\n${sign(p)}`;
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 export const slugify = s => (s || '').trim().toLowerCase().replace(/[^a-z0-9֐-׿]+/g, '-').replace(/^-|-$/g, '') || uid();

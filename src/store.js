@@ -29,7 +29,14 @@ const toRow = j => ({
 const LS = 'yoman.app.v1';
 const listeners = new Set();
 function loadLocal() {
-  try { const v = JSON.parse(localStorage.getItem(LS)); if (v && v.profile && Array.isArray(v.jobs)) return v; } catch { /* fall through */ }
+  try {
+    const v = JSON.parse(localStorage.getItem(LS));
+    if (v && v.profile && Array.isArray(v.jobs)) {
+      // One-time: send every upcoming approved client job back to the requests screen for approval again.
+      if (!v.reapprove1) { const t = today(); v.jobs = v.jobs.map(j => j.kind !== 'block' && j.status === 'approved' && j.day >= t ? { ...j, status: 'pending' } : j); v.reapprove1 = true; localStorage.setItem(LS, JSON.stringify(v)); }
+      return v;
+    }
+  } catch { /* fall through */ }
   const t = today(), work = n => { let k = t; while (n > 0) { k = addDays(k, 1); if (new Date(k + 'T12:00').getDay() !== 6) n--; } return k; }, d1 = work(1), d2 = work(2);
   return {
     profile: { name: 'מור חשמל', trade: 'חשמלאי', phone: '050-5550100', slug: 'mor', hours: DEFAULT_HOURS, colleagues: [
@@ -37,12 +44,13 @@ function loadLocal() {
       { id: 'c2', name: 'שירן דהן', trade: 'חשמלאית', phone: '052-5550145' },
     ] },
     jobs: [
-      { id: 'ex1', day: d1, start: 8, duration: 2, kind: 'job', status: 'approved', title: 'בדיקת מערכת חשמל', clientName: 'רונית כהן', phone: '052-5550134', address: 'הרצל 12, רחובות', note: '' },
+      { id: 'ex1', day: d1, start: 8, duration: 2, kind: 'job', status: 'pending', title: 'בדיקת מערכת חשמל', clientName: 'רונית כהן', phone: '052-5550134', address: 'הרצל 12, רחובות', note: '' },
       { id: 'ex2', day: d1, start: 12, duration: 1, kind: 'block', status: 'approved', title: 'איסוף ציוד מהספק' },
       { id: 'ex3', day: d1, start: 14, duration: 1, kind: 'request', status: 'pending', clientName: 'דנה אברהם', phone: '050-5550172', address: 'ויצמן 30, רחובות', note: 'המפסק בלוח קופץ כל ערב' },
-      { id: 'ex4', day: d2, start: 9, duration: 3, kind: 'job', status: 'approved', title: 'החלפת לוח חשמל', clientName: 'יוסי מזרחי', phone: '053-5550121', address: 'הדקל 7, יבנה', note: '' },
+      { id: 'ex4', day: d2, start: 9, duration: 3, kind: 'job', status: 'pending', title: 'החלפת לוח חשמל', clientName: 'יוסי מזרחי', phone: '053-5550121', address: 'הדקל 7, יבנה', note: '' },
       { id: 'ex5', day: addDays(t, -6), start: 10, duration: 1, kind: 'job', status: 'approved', title: 'התקנת שקע במטבח', clientName: 'רונית כהן', phone: '052-5550134', address: 'הרצל 12, רחובות', note: '' },
     ],
+    reapprove1: true,
   };
 }
 let local = mode === 'local' ? loadLocal() : null;

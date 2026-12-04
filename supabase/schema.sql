@@ -7,6 +7,7 @@ create table if not exists profiles (
   phone text,
   slug text unique not null,
   hours jsonb not null default '{"0":[8,18],"1":[8,18],"2":[8,18],"3":[8,18],"4":[8,18],"5":[8,13],"6":null}',
+  colleagues jsonb not null default '[]',  -- [{id, name, trade, phone}] to hand jobs over to
   created_at timestamptz default now()
 );
 
@@ -17,12 +18,19 @@ create table if not exists jobs (
   start_time time not null,
   end_time time not null check (end_time > start_time),
   kind text not null check (kind in ('job','block','request')),
-  status text not null check (status in ('pending','approved','declined')),
+  status text not null check (status in ('pending','approved','declined','transferred')),
   all_day boolean not null default false,  -- part of a whole-day block (vacation, sick day)
   title text, client_name text, phone text, address text, note text,
+  transferred_to jsonb,  -- {name, trade, phone} of the colleague who took the job
   created_at timestamptz default now()
 );
 create index if not exists jobs_owner_day on jobs (owner, day);
+
+-- Upgrading a database made before colleagues existed (safe to run again).
+alter table profiles add column if not exists colleagues jsonb not null default '[]';
+alter table jobs add column if not exists transferred_to jsonb;
+alter table jobs drop constraint if exists jobs_status_check;
+alter table jobs add constraint jobs_status_check check (status in ('pending','approved','declined','transferred'));
 
 -- Each professional sees and changes only their own rows.
 alter table profiles enable row level security;
@@ -47,7 +55,7 @@ create or replace function public_busy(p_slug text, p_from date, p_to date)
 returns table (day date, start_time time, end_time time)
 language sql security definer set search_path = public stable as $$
   select j.day, j.start_time, j.end_time from jobs j join profiles p on p.id = j.owner
-  where p.slug = p_slug and j.status <> 'declined' and j.day between p_from and p_to
+  where p.slug = p_slug and j.status not in ('declined','transferred') and j.day between p_from and p_to
 $$;
 
 create or replace function book_request(p_slug text, p_day date, p_start time, p_end time, p_name text, p_phone text, p_address text, p_note text)
@@ -67,7 +75,7 @@ begin
   if length(coalesce(p_name,'')) = 0 or length(regexp_replace(coalesce(p_phone,''), '\D', '', 'g')) < 9 then raise exception 'missing details'; end if;
   -- lock the owner's row so two clients can't grab the same hour at once
   perform 1 from profiles where id = v_owner for update;
-  if exists (select 1 from jobs where owner = v_owner and day = p_day and status <> 'declined'
+  if exists (select 1 from jobs where owner = v_owner and day = p_day and status not in ('declined','transferred')
              and p_start < end_time and start_time < p_end) then
     raise exception 'taken';
   end if;

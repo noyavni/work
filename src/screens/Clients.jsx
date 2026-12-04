@@ -39,7 +39,7 @@ export default function Clients({ jobs }) {
                 {open === c.key && (
                   <div className="hist">
                     <p className="muted small" style={{ margin: '0 0 4px' }} dir="ltr">{c.phone}{c.address ? ` · ${c.address}` : ''}</p>
-                    {c.jobs.map(j => <div key={j.id}><span>{j.title || j.note || 'פנייה'}</span><span className="muted" style={{ whiteSpace: 'nowrap' }}>{dayLabel(j.day)}, {hh(j.start)}{j.status === 'pending' ? ' · ממתין' : ''}</span></div>)}
+                    {c.jobs.map(j => <div key={j.id}><span>{j.title || j.note || 'פנייה'}</span><span className="muted" style={{ whiteSpace: 'nowrap' }}>{dayLabel(j.day)}, {hh(j.start)}{j.status === 'pending' ? ' · ממתין' : ''}{j.status === 'transferred' ? ` · הועבר ל${j.transferTo?.name || 'קולגה'}` : ''}</span></div>)}
                   </div>
                 )}
               </div>

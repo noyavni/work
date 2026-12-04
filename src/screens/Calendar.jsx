@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react';
 import * as store from '../store.js';
-import { Sheet, MessageSheet, useToast, Logo } from '../components.jsx';
-import { DAY_NAMES, addDays, today, parseDay, dayLabel, hh, durText, hoursFor, holding, isPast, overlaps, room, freeHours, confirmText, reminderText, waLink } from '../util.js';
+import { Sheet, MessageSheet, useToast, Logo, copy } from '../components.jsx';
+import { Colleagues } from './Settings.jsx';
+import { DAY_NAMES, addDays, today, parseDay, dayLabel, hh, durText, hoursFor, holding, isPast, overlaps, room, freeHours, confirmText, reminderText, waLink, colleagueText, transferClientText } from '../util.js';
 
-export default function Calendar({ profile, jobs, reload }) {
+export default function Calendar({ profile, jobs, reload, setProfile }) {
   const [from, setFrom] = useState(today());
   const [sel, setSel] = useState(today());
   const [add, setAdd] = useState(null);      // hour clicked for a new item
   const [open, setOpen] = useState(null);    // job being viewed
   const [msg, setMsg] = useState(null);
   const [blockDay, setBlockDay] = useState(false);
+  const [transfer, setTransfer] = useState(null); // job being handed to a colleague
   const toast = useToast();
   const days = Array.from({ length: 14 }, (_, i) => addDays(from, i));
 
@@ -94,6 +96,11 @@ export default function Calendar({ profile, jobs, reload }) {
                     <JobCard job={r.job} onOpen={() => setOpen(r.job)} />
                     <button className="quick" onClick={() => quickUnblock(r.job)} aria-label={`שחרור החסימה ב-${hh(r.job.start)}`}>שחרור</button>
                   </div>
+                ) : r.job.status === 'approved' && !isPast(r.job.day, r.job.start) ? (
+                  <div className="slot">
+                    <JobCard job={r.job} onOpen={() => setOpen(r.job)} />
+                    <button className="quick" onClick={() => setTransfer(r.job)} aria-label={`העברת העבודה ב-${hh(r.job.start)} לקולגה`}>העברה</button>
+                  </div>
                 ) : <JobCard job={r.job} onOpen={() => r.job.status === 'pending' ? (location.hash = '#/requests') : setOpen(r.job)} />}
               </div>
             ) : (
@@ -121,7 +128,8 @@ export default function Calendar({ profile, jobs, reload }) {
         </div>
       </main>
       <AddSheet hour={add} day={sel} profile={profile} jobs={jobs} onClose={() => setAdd(null)} reload={reload} />
-      <JobSheet job={open} profile={profile} jobs={jobs} onClose={() => setOpen(null)} reload={reload} onMessage={setMsg} />
+      <JobSheet job={open} profile={profile} jobs={jobs} onClose={() => setOpen(null)} reload={reload} onMessage={setMsg} onTransfer={j => { setOpen(null); setTransfer(j); }} />
+      <TransferSheet job={transfer} profile={profile} setProfile={setProfile} onClose={() => setTransfer(null)} reload={reload} />
       <MessageSheet msg={msg} onClose={() => setMsg(null)} />
       <BlockDaysSheet open={blockDay} from={sel} profile={profile} jobs={jobs} onClose={() => setBlockDay(false)} reload={reload} />
     </>
@@ -183,7 +191,7 @@ function AddSheet({ hour, day, profile, jobs, onClose, reload }) {
   );
 }
 
-function JobSheet({ job, profile, jobs, onClose, reload, onMessage }) {
+function JobSheet({ job, profile, jobs, onClose, reload, onMessage, onTransfer }) {
   const toast = useToast();
   if (!job) return <Sheet open={false} onClose={onClose} />;
   const remove = async () => {
@@ -201,6 +209,7 @@ function JobSheet({ job, profile, jobs, onClose, reload, onMessage }) {
       {job.note && <div className="msg">״{job.note}״</div>}
       <div className="row-gap">
         {job.phone && <button className="pri" onClick={() => { onClose(); onMessage({ title: `הודעה ל${job.clientName || 'לקוח'}`, text: job.day === addDays(today(), 1) ? reminderText(profile, job) : confirmText(profile, job), phone: job.phone }); }}>הודעה ללקוח</button>}
+        {!isBlock && job.status === 'approved' && <button onClick={() => onTransfer(job)}>העברה לקולגה</button>}
         {job.address && <a className="btn" href={`https://waze.com/ul?q=${encodeURIComponent(job.address)}`} target="_blank" rel="noopener">ניווט</a>}
         <button className="danger" onClick={remove}>{isBlock ? 'הסרת החסימה' : 'ביטול העבודה'}</button>
         <button className="ghost" onClick={onClose}>סגירה</button>
@@ -254,6 +263,84 @@ function BlockDaysSheet({ open, from, profile, jobs, onClose, reload }) {
         </p>}
         <div className="row-gap"><button className="pri" disabled={busy}>חסימת {range.length === 1 ? 'היום' : `${range.length} ימים`}</button><button type="button" onClick={onClose}>ביטול</button></div>
       </form>
+    </Sheet>
+  );
+}
+
+// Hand a booked job to a colleague: pick or add a colleague, confirm, then send two ready messages:
+// the job details to the colleague and the colleague's details to the client.
+function TransferSheet({ job, profile, setProfile, onClose, reload }) {
+  const toast = useToast();
+  const [pick, setPick] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const [done, setDone] = useState(null); // { job, colleague }
+  const [sent, setSent] = useState({});
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (job) { setPick(null); setAdding(false); setDone(null); setSent({}); setBusy(false); } }, [job]);
+  if (!job && !done) return <Sheet open={false} onClose={onClose} />;
+  const list = profile.colleagues || [];
+  const chosen = list.find(c => c.id === pick);
+  const saveList = async colleagues => {
+    const p = { ...profile, colleagues };
+    try { await store.saveProfile(p); setProfile?.(p); const added = colleagues.find(c => !list.some(x => x.id === c.id)); if (added) { setPick(added.id); setAdding(false); } }
+    catch (e) { toast(e.message || 'השמירה נכשלה'); }
+  };
+  const confirm = async () => {
+    if (!chosen) return;
+    setBusy(true);
+    const c = { name: chosen.name, trade: chosen.trade, phone: chosen.phone };
+    try { const saved = { ...job, status: 'transferred', transferTo: c }; await store.saveJob(saved); reload(); setDone({ job: saved, colleague: c }); }
+    catch (e) { toast(e.message || 'ההעברה נכשלה'); setBusy(false); }
+  };
+  const close = () => { setDone(null); onClose(); };
+
+  if (done) {
+    const { job: j, colleague: c } = done;
+    const msgs = [
+      { key: 'c', to: `ל${c.name} (הקולגה)`, phone: c.phone, text: colleagueText(profile, j, c) },
+      ...(j.phone ? [{ key: 'k', to: `ל${j.clientName || 'לקוח'} (הלקוח)`, phone: j.phone, text: transferClientText(profile, j, c) }] : []),
+    ];
+    return (
+      <Sheet open onClose={close} label="העבודה הועברה">
+        <h3>העבודה הועברה ל{c.name}</h3>
+        <p className="muted" style={{ margin: '4px 0 0' }}>{dayLabel(j.day)}, {hh(j.start)}. השעה התפנתה ביומן שלך. נשאר לשלוח {msgs.length === 2 ? 'שתי הודעות' : 'הודעה'}:</p>
+        {msgs.map(m => (
+          <div className="card" key={m.key} style={{ marginTop: 12 }}>
+            <b>{sent[m.key] ? '✓ ' : ''}הודעה {m.to}</b>
+            <div className="msg">{m.text}</div>
+            <div className="row-gap" style={{ marginTop: 8 }}>
+              <a className={`btn ${sent[m.key] ? '' : 'pri'}`} href={waLink(m.phone, m.text)} target="_blank" rel="noopener" onClick={() => setSent(s => ({ ...s, [m.key]: true }))}>{sent[m.key] ? 'נשלח · שוב' : 'שליחה בוואטסאפ'}</a>
+              <button type="button" onClick={() => copy(m.text, toast)}>העתקה</button>
+            </div>
+          </div>
+        ))}
+        {!j.phone && <p className="small" style={{ color: 'var(--copper)' }}>ללקוח אין טלפון ביומן, אז צריך לעדכן אותו בדרך אחרת.</p>}
+        <div className="row-gap"><button className="ghost" onClick={close}>סיום</button></div>
+      </Sheet>
+    );
+  }
+  return (
+    <Sheet open onClose={onClose} label="העברת עבודה לקולגה">
+      <h3>העברה לקולגה</h3>
+      <p className="muted" style={{ margin: '4px 0 0' }}>{job.title || job.note || 'עבודה'} · {dayLabel(job.day)}, {hh(job.start)}{job.clientName ? ` · ${job.clientName}` : ''}</p>
+      {list.length > 0 && <div className="picklist" role="radiogroup" aria-label="קולגות">
+        {list.map(c => (
+          <label key={c.id} className={pick === c.id ? 'on' : ''}>
+            <input type="radio" name="coll" checked={pick === c.id} onChange={() => setPick(c.id)} />
+            <span><b>{c.name}</b>{c.trade && <span className="muted"> · {c.trade}</span>}</span>
+            <span className="muted small" dir="ltr">{c.phone}</span>
+          </label>
+        ))}
+      </div>}
+      {!list.length && <p style={{ margin: '14px 0 4px' }}>עוד אין קולגות. אפשר להוסיף כאן, והם יישמרו להבא.</p>}
+      {(adding || !list.length)
+        ? <div style={{ marginTop: 10 }}><Colleagues list={list} onChange={saveList} /></div>
+        : <button type="button" className="ghost" style={{ marginTop: 8 }} onClick={() => setAdding(true)}>+ קולגה חדש/ה</button>}
+      <p className="muted small" style={{ margin: '12px 0 0' }}>אחרי האישור השעה תתפנה ביומן שלך, ויוכנו שתי הודעות: לקולגה עם פרטי העבודה וללקוח עם פרטי הקולגה.</p>
+      <div className="row-gap">
+        <button className="pri" disabled={!chosen || busy} onClick={confirm}>{chosen ? `אישור העברה ל${chosen.name}` : 'בחרו קולגה'}</button>
+        <button type="button" onClick={onClose}>ביטול</button>
+      </div>
     </Sheet>
   );
 }

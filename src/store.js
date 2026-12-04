@@ -17,10 +17,12 @@ const fromTimes = (day, s, e) => ({ day, start: fromTime(s), duration: fromTime(
 const fromRow = r => ({
   id: r.id, ...fromTimes(r.day, r.start_time, r.end_time), kind: r.kind, status: r.status, allDay: !!r.all_day,
   title: r.title || '', clientName: r.client_name || '', phone: r.phone || '', address: r.address || '', note: r.note || '',
+  transferTo: r.transferred_to || null,
 });
 const toRow = j => ({
   id: j.id, day: j.day, start_time: toTime(j.start), end_time: toTime(j.start + j.duration), kind: j.kind, status: j.status, all_day: !!j.allDay,
   title: j.title || null, client_name: j.clientName || null, phone: j.phone || null, address: j.address || null, note: j.note || null,
+  transferred_to: j.transferTo || null,
 });
 
 // ---------- local demo backend ----------
@@ -30,7 +32,10 @@ function loadLocal() {
   try { const v = JSON.parse(localStorage.getItem(LS)); if (v && v.profile && Array.isArray(v.jobs)) return v; } catch { /* fall through */ }
   const t = today(), work = n => { let k = t; while (n > 0) { k = addDays(k, 1); if (new Date(k + 'T12:00').getDay() !== 6) n--; } return k; }, d1 = work(1), d2 = work(2);
   return {
-    profile: { name: 'מור חשמל', trade: 'חשמלאי', phone: '050-5550100', slug: 'mor', hours: DEFAULT_HOURS },
+    profile: { name: 'מור חשמל', trade: 'חשמלאי', phone: '050-5550100', slug: 'mor', hours: DEFAULT_HOURS, colleagues: [
+      { id: 'c1', name: 'אלון לוי', trade: 'חשמלאי', phone: '054-5550188' },
+      { id: 'c2', name: 'שירן דהן', trade: 'חשמלאית', phone: '052-5550145' },
+    ] },
     jobs: [
       { id: 'ex1', day: d1, start: 8, duration: 2, kind: 'job', status: 'approved', title: 'בדיקת מערכת חשמל', clientName: 'רונית כהן', phone: '052-5550134', address: 'הרצל 12, רחובות', note: '' },
       { id: 'ex2', day: d1, start: 12, duration: 1, kind: 'block', status: 'approved', title: 'איסוף ציוד מהספק' },
@@ -67,16 +72,16 @@ export async function signOut() { if (sb) await sb.auth.signOut(); }
 
 // ---------- owner: profile ----------
 export async function getProfile() {
-  if (!sb) return local.profile;
+  if (!sb) return { colleagues: [], ...local.profile };
   const user = await getUser();
   const { data, error } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
   if (error) throw error;
-  return data ? { name: data.name, trade: data.trade, phone: data.phone, slug: data.slug, hours: data.hours || DEFAULT_HOURS } : null;
+  return data ? { name: data.name, trade: data.trade, phone: data.phone, slug: data.slug, hours: data.hours || DEFAULT_HOURS, colleagues: data.colleagues || [] } : null;
 }
 export async function saveProfile(p) {
   if (!sb) { local.profile = { ...local.profile, ...p }; saveLocal(); return; }
   const user = await getUser();
-  const { error } = await sb.from('profiles').upsert({ id: user.id, name: p.name, trade: p.trade, phone: p.phone, slug: p.slug, hours: p.hours });
+  const { error } = await sb.from('profiles').upsert({ id: user.id, name: p.name, trade: p.trade, phone: p.phone, slug: p.slug, hours: p.hours, colleagues: p.colleagues || [] });
   if (error) throw error.code === '23505' ? new Error('הכתובת הזו כבר תפוסה. נסו כתובת אחרת.') : error;
 }
 
@@ -117,7 +122,7 @@ export async function publicProfile(slug) {
 }
 // Only times, never who: [{day,start,duration}]
 export async function publicBusy(slug) {
-  if (!sb) return local.jobs.filter(j => j.status !== 'declined').map(({ day, start, duration }) => ({ day, start, duration, status: 'approved' }));
+  if (!sb) return local.jobs.filter(j => j.status !== 'declined' && j.status !== 'transferred').map(({ day, start, duration }) => ({ day, start, duration, status: 'approved' }));
   const { data, error } = await sb.rpc('public_busy', { p_slug: slug, p_from: today(), p_to: addDays(today(), 31) });
   if (error) throw error;
   return data.map(r => ({ ...fromTimes(r.day, r.start_time, r.end_time), status: 'approved' }));

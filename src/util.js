@@ -14,7 +14,8 @@ export const DEFAULT_HOURS = { 0: [8, 18], 1: [8, 18], 2: [8, 18], 3: [8, 18], 4
 export const hoursFor = (profile, k) => (profile?.hours || DEFAULT_HOURS)[parseDay(k).getDay()] || null;
 
 // Jobs that hold time: everything except declined requests.
-export const holding = jobs => jobs.filter(j => j.status !== 'declined');
+// Declined requests and jobs handed to a colleague no longer take up the owner's time.
+export const holding = jobs => jobs.filter(j => j.status !== 'declined' && j.status !== 'transferred');
 export const overlaps = (jobs, day, start, dur, skipId) =>
   holding(jobs).some(j => (skipId == null || j.id !== skipId) && j.day === day && start < j.start + j.duration && j.start < start + dur);
 export const isPast = (day, h) => { const n = new Date(); return day < today() || (day === today() && h <= n.getHours()); };
@@ -42,6 +43,18 @@ const sign = p => firstName(p.name);
 const at = j => (j.address ? ` ב${j.address}` : '');
 const whenWord = k => (k === today() ? 'היום' : k === addDays(today(), 1) ? 'מחר' : `ב${dayLabel(k)}`);
 export const confirmText = (p, j) => `${hi(j)}, קבענו! נתראה ${whenWord(j.day)} ב-${hh(j.start)}${at(j)}.\nאם משהו משתנה, פשוט לכתוב לי כאן.\n${sign(p)}`;
+// Handing a job to a colleague: one message to the colleague with the job, one to the client with the colleague.
+const until = j => `${hh(j.start)} עד ${hh(j.start + j.duration)}`;
+export const colleagueText = (p, j, c) => [
+  `היי ${firstName(c.name)}, יש לי עבודה בשבילך:`,
+  `${whenWord(j.day)}, ${until(j)}`.replace(/^ב/, ''),
+  j.title || j.note ? `מה צריך: ${j.title || j.note}` : '',
+  j.clientName || j.phone ? `לקוח: ${[j.clientName, j.phone].filter(Boolean).join(' · ')}` : '',
+  j.address ? `כתובת: ${j.address}` : '',
+  j.title && j.note ? `הערה של הלקוח: ${j.note}` : '',
+  `תודה רבה!\n${sign(p)}`,
+].filter(Boolean).join('\n');
+export const transferClientText = (p, j, c) => `${hi(j)}, עדכון קטן: העבודה ${whenWord(j.day)} ב-${hh(j.start)}${at(j)} תתבצע על ידי ${c.name}${c.trade ? ` (${c.trade})` : ''}. המועד נשאר כמו שקבענו.\nהטלפון: ${c.phone}\nאם יש שאלות, אפשר לכתוב לי או ישירות ל${firstName(c.name)}.\n${sign(p)}`;
 export const reminderText = (p, j) => `${hi(j)}, רק תזכורת קטנה: נתראה מחר ב-${hh(j.start)}${at(j)}.\nאם משהו השתנה, לכתוב לי ונסתדר.\n${sign(p)}`;
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);

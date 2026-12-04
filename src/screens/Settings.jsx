@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import * as store from '../store.js';
 import { copy, useToast } from '../components.jsx';
-import { DAY_NAMES, DEFAULT_HOURS, hh, slugify, waLink } from '../util.js';
+import { DAY_NAMES, DEFAULT_HOURS, hh, slugify, waLink, uid } from '../util.js';
 
 const TRADES = ['חשמלאי', 'אינסטלטור', 'טכנאי מזגנים', 'הנדימן', 'צבעי', 'מנעולן', 'טכנאי מכשירי חשמל', 'אחר'];
 const H = Array.from({ length: 17 }, (_, i) => i + 6); // 6:00 - 22:00
@@ -10,7 +10,7 @@ export const bookingUrl = slug => `${location.origin}${location.pathname}#/book/
 
 export default function Settings({ profile, setProfile, onSaved, onboarding }) {
   const toast = useToast();
-  const [f, setF] = useState(() => ({ name: '', trade: 'חשמלאי', phone: '', slug: '', ...(profile || {}), hours: { ...DEFAULT_HOURS, ...(profile?.hours || {}) } }));
+  const [f, setF] = useState(() => ({ name: '', trade: 'חשמלאי', phone: '', slug: '', colleagues: [], ...(profile || {}), hours: { ...DEFAULT_HOURS, ...(profile?.hours || {}) } }));
   const [err, setErr] = useState('');
   const [saving, setSaving] = useState(false);
   const set = k => e => setF({ ...f, [k]: e.target.value });
@@ -23,7 +23,7 @@ export default function Settings({ profile, setProfile, onSaved, onboarding }) {
     if (!f.name.trim()) { setErr('צריך שם עסק'); return; }
     for (const d of Object.keys(f.hours)) { const s = f.hours[d]; if (s && s[0] >= s[1]) { setErr(`ביום ${DAY_NAMES[d]} שעת הסיום לפני ההתחלה`); return; } }
     setErr(''); setSaving(true);
-    const p = { name: f.name.trim(), trade: f.trade, phone: f.phone.trim(), slug, hours: f.hours };
+    const p = { name: f.name.trim(), trade: f.trade, phone: f.phone.trim(), slug, hours: f.hours, colleagues: f.colleagues || [] };
     try { await store.saveProfile(p); setF({ ...f, slug }); (setProfile || onSaved)(p); toast('נשמר'); }
     catch (e2) { setErr(e2.message || 'השמירה נכשלה'); }
     setSaving(false);
@@ -61,6 +61,11 @@ export default function Settings({ profile, setProfile, onSaved, onboarding }) {
                 </div>
               );
             })}
+            {!onboarding && <>
+              <h2 style={{ marginTop: 28 }}>קולגות</h2>
+              <p className="muted small" style={{ margin: '4px 0 8px' }}>בעלי מקצוע שאפשר להעביר אליהם עבודה מהיומן.</p>
+              <Colleagues list={f.colleagues || []} onChange={colleagues => setF({ ...f, colleagues })} />
+            </>}
             <p className="err" role="alert">{err}</p>
             <button className="pri wide" type="submit" disabled={saving}>{onboarding ? 'שמירה והתחלה' : 'שמירה'}</button>
           </form>
@@ -83,5 +88,33 @@ export default function Settings({ profile, setProfile, onSaved, onboarding }) {
         </div>
       </main>
     </>
+  );
+}
+
+// List of colleagues with add and remove. Shared by Settings and the transfer sheet.
+export function Colleagues({ list, onChange }) {
+  const [n, setN] = useState({ name: '', trade: '', phone: '' });
+  const [e, setE] = useState('');
+  const add = () => {
+    if (!n.name.trim() || n.phone.replace(/\D/g, '').length < 9) { setE('צריך שם וטלפון תקין'); return; }
+    onChange([...list, { id: uid(), name: n.name.trim(), trade: n.trade.trim(), phone: n.phone.trim() }]);
+    setN({ name: '', trade: '', phone: '' }); setE('');
+  };
+  return (
+    <div className="colls">
+      {list.map(c => (
+        <div className="coll" key={c.id}>
+          <div><b>{c.name}</b>{c.trade && <span className="muted"> · {c.trade}</span>}<div className="muted small" dir="ltr" style={{ textAlign: 'right' }}>{c.phone}</div></div>
+          <button type="button" className="ghost" onClick={() => onChange(list.filter(x => x.id !== c.id))} aria-label={`הסרת ${c.name}`}>הסרה</button>
+        </div>
+      ))}
+      <div className="coll-add">
+        <input aria-label="שם הקולגה" placeholder="שם" value={n.name} onChange={x => setN({ ...n, name: x.target.value })} />
+        <input aria-label="מקצוע" placeholder="מקצוע" value={n.trade} onChange={x => setN({ ...n, trade: x.target.value })} />
+        <input aria-label="טלפון הקולגה" type="tel" inputMode="tel" placeholder="טלפון" value={n.phone} onChange={x => setN({ ...n, phone: x.target.value })} />
+        <button type="button" onClick={add}>הוספה</button>
+      </div>
+      {e && <p className="err" role="alert">{e}</p>}
+    </div>
   );
 }

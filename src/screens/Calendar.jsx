@@ -22,6 +22,15 @@ export default function Calendar({ profile, jobs, reload }) {
   const span = hoursFor(profile, sel);
   const dayBlocks = dayJobs.filter(j => j.allDay);
   const canBlockDay = span && !isPast(sel, span[1] - 1) && freeHours(profile, jobs, sel).length > 0;
+  // One-tap block / unblock of a single hour.
+  const quickBlock = async h => {
+    try { await store.saveJob({ day: sel, start: h, duration: 1, kind: 'block', status: 'approved', title: 'חסום' }); reload(); toast(`${hh(h)} נחסמה ללקוחות`); }
+    catch (e) { toast(e.message || 'החסימה נכשלה'); }
+  };
+  const quickUnblock = async j => {
+    try { await store.deleteJob(j.id); reload(); toast(j.duration > 1 ? `${hh(j.start)}–${hh(j.start + j.duration)} פנויות שוב` : `${hh(j.start)} פנויה שוב`); }
+    catch (e) { toast(e.message || 'הפעולה נכשלה'); }
+  };
   const unblockDay = async () => {
     try { await store.deleteJobs(dayBlocks.map(j => j.id)); reload(); toast('החסימה הוסרה. השעות פנויות שוב ללקוחות.'); }
     catch (e) { toast(e.message || 'הפעולה נכשלה'); }
@@ -80,13 +89,21 @@ export default function Calendar({ profile, jobs, reload }) {
             {rows.map(r => r.job ? (
               <div className="hrow" key={r.job.id}>
                 <div className="t">{hh(r.job.start)}<small>עד {hh(r.job.start + r.job.duration)}</small></div>
-                <JobCard job={r.job} onOpen={() => r.job.status === 'pending' ? (location.hash = '#/requests') : setOpen(r.job)} />
+                {r.job.kind === 'block' ? (
+                  <div className="slot">
+                    <JobCard job={r.job} onOpen={() => setOpen(r.job)} />
+                    <button className="quick" onClick={() => quickUnblock(r.job)} aria-label={`שחרור החסימה ב-${hh(r.job.start)}`}>שחרור</button>
+                  </div>
+                ) : <JobCard job={r.job} onOpen={() => r.job.status === 'pending' ? (location.hash = '#/requests') : setOpen(r.job)} />}
               </div>
             ) : (
               <div className="hrow" key={r.free}>
                 <div className={`t ${isPast(sel, r.free) ? 'past' : ''}`}>{hh(r.free)}</div>
                 {isPast(sel, r.free) ? <p className="muted" style={{ margin: '8px 0' }}>עבר</p>
-                  : <button className="free" onClick={() => setAdd(r.free)}>{r.inside ? 'פנוי ללקוחות · הוספה' : 'מחוץ לשעות העבודה · הוספה'}</button>}
+                  : <div className="slot">
+                      <button className="free" onClick={() => setAdd(r.free)}>{r.inside ? 'פנוי · הוספה' : 'מחוץ לשעות · הוספה'}</button>
+                      {r.inside && <button className="quick" onClick={() => quickBlock(r.free)} aria-label={`חסימת ${hh(r.free)}`}>חסימה</button>}
+                    </div>}
               </div>
             ))}
           </section>

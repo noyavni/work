@@ -1,0 +1,63 @@
+import { useCallback, useEffect, useState } from 'react';
+import * as store from './store.js';
+import { ToastProvider, Icon } from './components.jsx';
+import Calendar from './screens/Calendar.jsx';
+import Requests from './screens/Requests.jsx';
+import Clients from './screens/Clients.jsx';
+import Settings from './screens/Settings.jsx';
+import Booking from './screens/Booking.jsx';
+import Login from './screens/Login.jsx';
+
+// Routes live in the hash so the app works on any static host: #/, #/requests, #/clients, #/settings, #/book/<slug>
+const readRoute = () => (location.hash.replace(/^#\/?/, '') || 'calendar').split('/');
+function useRoute() {
+  const [r, setR] = useState(readRoute);
+  useEffect(() => { const f = () => setR(readRoute()); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
+  return r;
+}
+
+export default function App() {
+  const route = useRoute();
+  return <ToastProvider>{route[0] === 'book' ? <Booking slug={decodeURIComponent(route[1] || '')} /> : <Owner page={route[0]} />}</ToastProvider>;
+}
+
+function Owner({ page }) {
+  const [user, setUser] = useState(undefined);
+  const [profile, setProfile] = useState(undefined);
+  const [jobs, setJobs] = useState([]);
+  const [error, setError] = useState('');
+
+  useEffect(() => { store.getUser().then(setUser); return store.onAuth(setUser); }, []);
+  useEffect(() => {
+    if (!user) return;
+    store.getProfile().then(setProfile).catch(e => setError(e.message));
+  }, [user]);
+  const reload = useCallback(() => store.listJobs().then(setJobs).catch(e => setError(e.message)), []);
+  useEffect(() => { if (!user || !profile) return; reload(); return store.watchJobs(reload); }, [user, profile, reload]);
+
+  if (user === undefined || (user && profile === undefined)) return <div className="center muted">טוען…</div>;
+  if (!user) return <Login />;
+  if (!profile) return <Settings onboarding profile={null} onSaved={setProfile} />;
+
+  const pending = jobs.filter(j => j.status === 'pending').length;
+  const props = { profile, jobs, reload, setProfile };
+  const screens = { calendar: Calendar, requests: Requests, clients: Clients, settings: Settings };
+  const Screen = screens[page] || Calendar;
+  const tabs = [['calendar', 'יומן', 'cal'], ['requests', 'בקשות', 'inbox'], ['clients', 'לקוחות', 'people'], ['settings', 'הגדרות', 'gear']];
+  return (
+    <div className="app">
+      {store.mode === 'local' && <div className="demo">מצב הדגמה: הנתונים נשמרים רק בדפדפן הזה</div>}
+      {error && <div className="demo" role="alert">{error}</div>}
+      <Screen {...props} />
+      <nav className="nav" aria-label="ניווט">
+        {tabs.map(([id, label, icon]) => (
+          <a key={id} href={`#/${id === 'calendar' ? '' : id}`} className={(screens[page] ? page : 'calendar') === id ? 'on' : ''}
+            aria-current={(screens[page] ? page : 'calendar') === id ? 'page' : undefined}>
+            <Icon name={icon} />{label}
+            {id === 'requests' && pending > 0 && <span className="badge">{pending}</span>}
+          </a>
+        ))}
+      </nav>
+    </div>
+  );
+}

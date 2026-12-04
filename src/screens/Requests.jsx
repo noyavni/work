@@ -1,0 +1,72 @@
+import { useState } from 'react';
+import * as store from '../store.js';
+import { MessageSheet, useToast } from '../components.jsx';
+import { addDays, today, dayLabel, hh, durText, freeHours, room, overlaps } from '../util.js';
+
+export default function Requests({ profile, jobs, reload }) {
+  const [msg, setMsg] = useState(null);
+  const pending = jobs.filter(j => j.status === 'pending').sort((a, b) => a.day.localeCompare(b.day) || a.start - b.start);
+  return (
+    <>
+      <header className="top"><div className="bar"><div><h1>בקשות לאישור</h1>
+        <p>{pending.length ? `${pending.length} לקוחות מחכים לתשובה` : 'אין בקשות שמחכות'}</p></div></div></header>
+      <main>
+        {pending.length ? pending.map(j => <Request key={j.id} job={j} profile={profile} jobs={jobs} reload={reload} onMessage={setMsg} />)
+          : <div className="empty">כשלקוח יבחר שעה בקישור שלך, הבקשה תופיע כאן.<br /><a href="#/settings">לקישור שלך</a></div>}
+      </main>
+      <MessageSheet msg={msg} onClose={() => setMsg(null)} />
+    </>
+  );
+}
+
+function Request({ job, profile, jobs, reload, onMessage }) {
+  const toast = useToast();
+  const [day, setDay] = useState(job.day);
+  const [start, setStart] = useState(job.start);
+  const [dur, setDur] = useState(job.duration);
+  const [busy, setBusy] = useState(false);
+  const days = Array.from({ length: 31 }, (_, i) => addDays(today(), i)).filter(k => k === job.day || freeHours(profile, jobs, k, job.id).length);
+  const hours = [...new Set([...(day === job.day ? [job.start] : []), ...freeHours(profile, jobs, day, job.id)])].sort((a, b) => a - b);
+  const maxDur = Math.max(1, room(profile, jobs, day, start, job.id));
+
+  const pickDay = k => { setDay(k); const h = freeHours(profile, jobs, k, job.id); if (!h.includes(start)) setStart(h[0] ?? job.start); setDur(1); };
+  const approve = async () => {
+    if (overlaps(jobs, day, start, dur, job.id)) { toast('המועד הזה כבר תפוס'); return; }
+    setBusy(true);
+    try {
+      const saved = { ...job, day, start, duration: dur, status: 'approved', kind: 'job' };
+      await store.saveJob(saved); reload();
+      onMessage({ title: `אישור ל${job.clientName}`, text: `שלום ${job.clientName}, כאן ${profile.name}. התור שלך אושר: ${dayLabel(day)} בשעה ${hh(start)}${job.address ? `, ${job.address}` : ''}. נתראה!`, phone: job.phone });
+    } catch (e) { toast(e.message || 'השמירה נכשלה'); setBusy(false); }
+  };
+  const decline = async () => {
+    setBusy(true);
+    try { await store.saveJob({ ...job, status: 'declined' }); reload(); toast('הבקשה נדחתה והשעה התפנתה'); }
+    catch (e) { toast(e.message || 'השמירה נכשלה'); setBusy(false); }
+  };
+  const changed = day !== job.day || start !== job.start;
+  return (
+    <div className="card">
+      <div className="when">{dayLabel(job.day)}, {hh(job.start)}</div>
+      <div className="job pending" style={{ minHeight: 0 }}>
+        <h3>{job.clientName}<span className="tag">ממתין לאישור</span></h3>
+        <p dir="ltr" style={{ textAlign: 'right' }}>{job.phone}</p>
+        {job.address && <p>{job.address}</p>}
+        {job.note && <p>״{job.note}״</p>}
+      </div>
+      <div className="pick">
+        <div><label htmlFor={`d-${job.id}`}>יום</label>
+          <select id={`d-${job.id}`} value={day} onChange={e => pickDay(e.target.value)}>{days.map(k => <option key={k} value={k}>{dayLabel(k)}</option>)}</select></div>
+        <div><label htmlFor={`s-${job.id}`}>שעה</label>
+          <select id={`s-${job.id}`} value={start} onChange={e => { setStart(+e.target.value); setDur(1); }}>{hours.map(h => <option key={h} value={h}>{hh(h)}</option>)}</select></div>
+        <div><label htmlFor={`l-${job.id}`}>משך</label>
+          <select id={`l-${job.id}`} value={dur} onChange={e => setDur(+e.target.value)}>{Array.from({ length: Math.min(maxDur, 8) }, (_, i) => i + 1).map(n => <option key={n} value={n}>{durText(n)}</option>)}</select></div>
+      </div>
+      {changed && <p className="small" style={{ color: 'var(--org)', margin: '8px 0 0' }}>שינית את המועד. הלקוח יקבל את המועד החדש בהודעת האישור.</p>}
+      <div className="row-gap">
+        <button className="pri" disabled={busy} onClick={approve}>אישור {dayLabel(day).replace('יום ', '')}, {hh(start)}</button>
+        <button className="danger" disabled={busy} onClick={decline}>דחייה</button>
+      </div>
+    </div>
+  );
+}

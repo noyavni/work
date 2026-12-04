@@ -1,0 +1,177 @@
+import { useEffect, useState } from 'react';
+import * as store from '../store.js';
+import { Sheet, MessageSheet, useToast } from '../components.jsx';
+import { DAY_NAMES, addDays, today, parseDay, dayLabel, hh, durText, hoursFor, holding, isPast, overlaps, room, freeHours, confirmText, reminderText, waLink } from '../util.js';
+
+export default function Calendar({ profile, jobs, reload }) {
+  const [from, setFrom] = useState(today());
+  const [sel, setSel] = useState(today());
+  const [add, setAdd] = useState(null);      // hour clicked for a new item
+  const [open, setOpen] = useState(null);    // job being viewed
+  const [msg, setMsg] = useState(null);
+  const days = Array.from({ length: 14 }, (_, i) => addDays(from, i));
+
+  // Start on the first day that still has working hours left.
+  useEffect(() => {
+    for (let i = 0; i < 14; i++) { const k = addDays(today(), i), sp = hoursFor(profile, k); if (sp && !isPast(k, sp[1] - 1)) { setSel(k); return; } }
+  }, [profile]);
+
+  const dayJobs = holding(jobs).filter(j => j.day === sel).sort((a, b) => a.start - b.start);
+  const span = hoursFor(profile, sel);
+  const tomorrow = addDays(today(), 1);
+  const remind = jobs.filter(j => j.day === tomorrow && j.status === 'approved' && j.kind !== 'block' && j.phone).sort((a, b) => a.start - b.start);
+
+  // Build the agenda: working hours plus anything booked outside them.
+  const rows = [];
+  if (span || dayJobs.length) {
+    let h = Math.min(span ? span[0] : 24, ...dayJobs.map(j => j.start));
+    const end = Math.max(span ? span[1] : 0, ...dayJobs.map(j => j.start + j.duration));
+    while (h < end) {
+      const j = dayJobs.find(x => x.start <= h && h < x.start + x.duration);
+      if (j) { rows.push({ job: j }); h = Math.max(h + 1, j.start + j.duration); }
+      else { const inside = span && h >= span[0] && h < span[1]; rows.push({ free: h, inside }); h++; }
+    }
+  }
+
+  return (
+    <>
+      <header className="top">
+        <div className="bar">
+          <div><h1>{profile.name}</h1><p>{dayJobs.filter(j => j.kind !== 'block').length ? `${dayJobs.filter(j => j.kind !== 'block').length} עבודות ב${dayLabel(sel)}` : dayLabel(sel)}</p></div>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button className="icon-btn" aria-label="שבוע קודם" onClick={() => setFrom(addDays(from, -7))}>›</button>
+            <button className="icon-btn" onClick={() => { setFrom(today()); setSel(today()); }}>היום</button>
+            <button className="icon-btn" aria-label="שבוע הבא" onClick={() => setFrom(addDays(from, 7))}>‹</button>
+          </div>
+        </div>
+        <div className="strip">
+          {days.map(k => {
+            const d = parseDay(k), sp = hoursFor(profile, k), list = holding(jobs).filter(j => j.day === k);
+            const used = list.reduce((t, j) => t + j.duration, 0), pend = list.filter(j => j.status === 'pending').length;
+            return (
+              <button key={k} className={k === sel ? 'on' : ''} aria-pressed={k === sel} onClick={() => setSel(k)}>
+                <small>{k === today() ? 'היום' : DAY_NAMES[d.getDay()]}</small>
+                <b>{d.getDate()}.{d.getMonth() + 1}</b>
+                <small>{!sp ? 'סגור' : pend ? `${pend} לאישור` : `${freeHours(profile, jobs, k).length} פנויות`}</small>
+                <span className="load"><i style={{ width: sp ? `${Math.min(100, used / (sp[1] - sp[0]) * 100)}%` : 0 }} /></span>
+              </button>
+            );
+          })}
+        </div>
+      </header>
+      <main>
+        <div className="cols">
+          <section aria-label="סדר היום">
+            {!rows.length && <div className="off">{DAY_NAMES[parseDay(sel).getDay()]} מוגדר כיום חופש. אפשר לשנות בהגדרות.</div>}
+            {rows.map(r => r.job ? (
+              <div className="hrow" key={r.job.id}>
+                <div className="t">{hh(r.job.start)}<small>עד {hh(r.job.start + r.job.duration)}</small></div>
+                <JobCard job={r.job} onOpen={() => r.job.status === 'pending' ? (location.hash = '#/requests') : setOpen(r.job)} />
+              </div>
+            ) : (
+              <div className="hrow" key={r.free}>
+                <div className={`t ${isPast(sel, r.free) ? 'past' : ''}`}>{hh(r.free)}</div>
+                {isPast(sel, r.free) ? <p className="muted" style={{ margin: '8px 0' }}>עבר</p>
+                  : <button className="free" onClick={() => setAdd(r.free)}>{r.inside ? 'פנוי ללקוחות · הוספה' : 'מחוץ לשעות העבודה · הוספה'}</button>}
+              </div>
+            ))}
+          </section>
+          <aside>
+            <div className="section-title"><h2>תזכורות למחר</h2></div>
+            {remind.length ? remind.map(j => (
+              <div className="card" key={j.id}>
+                <b>{hh(j.start)} · {j.clientName || j.title}</b>
+                <div className="msg">{reminderText(profile, j)}</div>
+                <a className="btn pri" href={waLink(j.phone, reminderText(profile, j))} target="_blank" rel="noopener">שליחה בוואטסאפ</a>
+              </div>
+            )) : <div className="empty">אין מחר עבודות מאושרות עם טלפון.</div>}
+          </aside>
+        </div>
+      </main>
+      <AddSheet hour={add} day={sel} profile={profile} jobs={jobs} onClose={() => setAdd(null)} reload={reload} />
+      <JobSheet job={open} profile={profile} jobs={jobs} onClose={() => setOpen(null)} reload={reload} onMessage={setMsg} />
+      <MessageSheet msg={msg} onClose={() => setMsg(null)} />
+    </>
+  );
+}
+
+export function JobCard({ job, onOpen }) {
+  const cls = job.kind === 'block' ? 'block' : job.status === 'pending' ? 'pending' : '';
+  const tag = job.kind === 'block' ? 'חסום' : job.status === 'pending' ? 'ממתין לאישור' : 'מאושר';
+  return (
+    <button className={`job ${cls}`} onClick={onOpen}>
+      <h3>{job.title || job.note || (job.kind === 'block' ? 'זמן חסום' : 'פנייה מלקוח')}<span className="tag">{tag}</span></h3>
+      {(job.clientName || job.phone) && <p>{[job.clientName, job.phone].filter(Boolean).join(' · ')}</p>}
+      {job.address && <p>{job.address}</p>}
+    </button>
+  );
+}
+
+function AddSheet({ hour, day, profile, jobs, onClose, reload }) {
+  const toast = useToast();
+  const [f, setF] = useState({});
+  useEffect(() => { if (hour !== null) setF({ kind: 'job', title: '', clientName: '', phone: '', address: '', duration: 1 }); }, [hour]);
+  if (hour === null) return <Sheet open={false} onClose={onClose} />;
+  const max = Math.max(1, room({ hours: { [parseDay(day).getDay()]: [hour, 24] } }, jobs, day, hour));
+  const set = k => e => setF({ ...f, [k]: e.target.value });
+  const save = async e => {
+    e.preventDefault();
+    const duration = +f.duration;
+    if (overlaps(jobs, day, hour, duration)) { toast('השעות האלה כבר תפוסות'); return; }
+    try {
+      await store.saveJob({ day, start: hour, duration, kind: f.kind, status: 'approved', title: f.title.trim() || (f.kind === 'block' ? 'זמן חסום' : 'עבודה'),
+        ...(f.kind === 'job' ? { clientName: f.clientName.trim(), phone: f.phone.trim(), address: f.address.trim() } : {}) });
+      reload(); onClose(); toast('נוסף ליומן. השעות האלה כבר לא פנויות ללקוחות.');
+    } catch (err) { toast(err.message || 'השמירה נכשלה'); }
+  };
+  return (
+    <Sheet open onClose={onClose} label="הוספה ליומן">
+      <form onSubmit={save}>
+        <h3>הוספה ליומן</h3>
+        <p className="muted" style={{ margin: '4px 0 0' }}>{dayLabel(day)}, משעה {hh(hour)}</p>
+        <div className="seg" role="radiogroup">
+          <label><input type="radio" name="kind" checked={f.kind === 'job'} onChange={() => setF({ ...f, kind: 'job' })} />עבודה</label>
+          <label><input type="radio" name="kind" checked={f.kind === 'block'} onChange={() => setF({ ...f, kind: 'block' })} />חסימת זמן</label>
+        </div>
+        <label htmlFor="a-title">{f.kind === 'block' ? 'סיבה' : 'מה עושים'}</label>
+        <input id="a-title" value={f.title || ''} onChange={set('title')} placeholder={f.kind === 'block' ? 'למשל: זמן אישי' : 'למשל: החלפת שקעים'} />
+        {f.kind === 'job' && <>
+          <label htmlFor="a-name">שם לקוח</label><input id="a-name" value={f.clientName || ''} onChange={set('clientName')} autoComplete="off" />
+          <label htmlFor="a-phone">טלפון</label><input id="a-phone" type="tel" inputMode="tel" value={f.phone || ''} onChange={set('phone')} />
+          <label htmlFor="a-addr">כתובת</label><input id="a-addr" value={f.address || ''} onChange={set('address')} />
+        </>}
+        <label htmlFor="a-dur">משך</label>
+        <select id="a-dur" value={f.duration || 1} onChange={set('duration')}>
+          {Array.from({ length: Math.min(max, 12) }, (_, i) => i + 1).map(n => <option key={n} value={n}>{durText(n)}, עד {hh(hour + n)}</option>)}
+        </select>
+        <div className="row-gap"><button className="pri" type="submit">שמירה</button><button type="button" onClick={onClose}>ביטול</button></div>
+      </form>
+    </Sheet>
+  );
+}
+
+function JobSheet({ job, profile, jobs, onClose, reload, onMessage }) {
+  const toast = useToast();
+  if (!job) return <Sheet open={false} onClose={onClose} />;
+  const remove = async () => {
+    try { await store.deleteJob(job.id); reload(); onClose(); toast(job.kind === 'block' ? 'החסימה הוסרה' : 'העבודה בוטלה והשעה התפנתה'); }
+    catch (e) { toast(e.message || 'המחיקה נכשלה'); }
+  };
+  const isBlock = job.kind === 'block';
+  return (
+    <Sheet open onClose={onClose} label="פרטי עבודה">
+      <h3>{job.title || (isBlock ? 'זמן חסום' : 'עבודה')}</h3>
+      <p className="muted" style={{ margin: '4px 0 10px' }}>{dayLabel(job.day)}, {hh(job.start)} עד {hh(job.start + job.duration)}</p>
+      {job.clientName && <p style={{ margin: '2px 0' }}><b>{job.clientName}</b></p>}
+      {job.phone && <p style={{ margin: '2px 0' }} dir="ltr" className="muted">{job.phone}</p>}
+      {job.address && <p style={{ margin: '2px 0' }}>{job.address}</p>}
+      {job.note && <div className="msg">״{job.note}״</div>}
+      <div className="row-gap">
+        {job.phone && <button className="pri" onClick={() => { onClose(); onMessage({ title: `הודעה ל${job.clientName || 'לקוח'}`, text: job.day === addDays(today(), 1) ? reminderText(profile, job) : confirmText(profile, job), phone: job.phone }); }}>הודעה ללקוח</button>}
+        {job.address && <a className="btn" href={`https://waze.com/ul?q=${encodeURIComponent(job.address)}`} target="_blank" rel="noopener">ניווט</a>}
+        <button className="danger" onClick={remove}>{isBlock ? 'הסרת החסימה' : 'ביטול העבודה'}</button>
+        <button className="ghost" onClick={onClose}>סגירה</button>
+      </div>
+    </Sheet>
+  );
+}

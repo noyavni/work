@@ -1,0 +1,42 @@
+export const DAY_NAMES = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+
+// Dates are kept as local 'YYYY-MM-DD' strings; never toISOString (it shifts to UTC).
+export const dayKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const parseDay = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+export const addDays = (k, n) => { const d = parseDay(k); d.setDate(d.getDate() + n); return dayKey(d); };
+export const today = () => dayKey(new Date());
+export const hh = h => `${Math.floor(h)}:${h % 1 ? '30' : '00'}`;
+export const dayLabel = k => { const d = parseDay(k); return `יום ${DAY_NAMES[d.getDay()]} ${d.getDate()}.${d.getMonth() + 1}`; };
+export const shortDay = k => { const d = parseDay(k); return `${d.getDate()}.${d.getMonth() + 1}`; };
+export const durText = n => (n === 1 ? 'שעה' : n === 2 ? 'שעתיים' : `${n} שעות`);
+
+export const DEFAULT_HOURS = { 0: [8, 18], 1: [8, 18], 2: [8, 18], 3: [8, 18], 4: [8, 18], 5: [8, 13], 6: null };
+export const hoursFor = (profile, k) => (profile?.hours || DEFAULT_HOURS)[parseDay(k).getDay()] || null;
+
+// Jobs that hold time: everything except declined requests.
+export const holding = jobs => jobs.filter(j => j.status !== 'declined');
+export const overlaps = (jobs, day, start, dur, skipId) =>
+  holding(jobs).some(j => (skipId == null || j.id !== skipId) && j.day === day && start < j.start + j.duration && j.start < start + dur);
+export const isPast = (day, h) => { const n = new Date(); return day < today() || (day === today() && h <= n.getHours()); };
+
+export function freeHours(profile, jobs, day, skipId) {
+  const span = hoursFor(profile, day); if (!span) return [];
+  const out = [];
+  for (let h = span[0]; h < span[1]; h++) if (!isPast(day, h) && !overlaps(jobs, day, h, 1, skipId)) out.push(h);
+  return out;
+}
+// How many whole hours fit from `start` before the next taken hour or the end of the day.
+export function room(profile, jobs, day, start, skipId) {
+  const span = hoursFor(profile, day); if (!span) return 0;
+  let n = 0; while (start + n < span[1] && !overlaps(jobs, day, start + n, 1, skipId)) n++;
+  return n;
+}
+
+export const waLink = (phone, text) => `https://wa.me/972${String(phone || '').replace(/\D/g, '').replace(/^0/, '')}?text=${encodeURIComponent(text)}`;
+export const telLink = phone => `tel:${String(phone || '').replace(/[^\d+]/g, '')}`;
+
+export const confirmText = (p, j) => `שלום ${j.clientName || ''}, כאן ${p.name}. התור שלך אושר: ${dayLabel(j.day)} בשעה ${hh(j.start)}${j.address ? `, ${j.address}` : ''}. נתראה!`;
+export const reminderText = (p, j) => `שלום ${j.clientName || ''}, כאן ${p.name}. תזכורת: מחר, ${dayLabel(j.day)}, בשעה ${hh(j.start)} אגיע${j.address ? ` ל${j.address}` : ''}. לשינוי מועד אפשר להשיב להודעה.`;
+
+export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+export const slugify = s => (s || '').trim().toLowerCase().replace(/[^a-z0-9֐-׿]+/g, '-').replace(/^-|-$/g, '') || uid();

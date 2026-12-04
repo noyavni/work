@@ -2,7 +2,7 @@
 //  - Supabase, when VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are set (real accounts, shared data)
 //  - local demo, otherwise (everything in this browser's localStorage)
 import { createClient } from '@supabase/supabase-js';
-import { DEFAULT_HOURS, addDays, today, overlaps, uid, dayKey, parseDay } from './util.js';
+import { DEFAULT_HOURS, addDays, today, overlaps, uid } from './util.js';
 
 const URL = import.meta.env.VITE_SUPABASE_URL;
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -10,15 +10,16 @@ export const sb = URL && KEY ? createClient(URL, KEY) : null;
 export const mode = sb ? 'supabase' : 'local';
 
 // ---------- mapping between app objects and database rows ----------
-// The app works in local day + hour; the database stores real moments (starts_at / ends_at).
-const toTs = (day, hour) => { const d = parseDay(day); d.setHours(Math.floor(hour), Math.round(hour % 1 * 60)); return d.toISOString(); };
-const fromTs = (s, e) => { const a = new Date(s), b = new Date(e); return { day: dayKey(a), start: a.getHours() + a.getMinutes() / 60, duration: (b - a) / 3600000 }; };
+// The database keeps a day plus start and end times within it ('08:00:00'); the app works in hours (8, 9.5).
+const toTime = h => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round(h % 1 * 60)).padStart(2, '0')}:00`;
+const fromTime = t => { const [a, b] = String(t).split(':').map(Number); return a + (b || 0) / 60; };
+const fromTimes = (day, s, e) => ({ day, start: fromTime(s), duration: fromTime(e) - fromTime(s) });
 const fromRow = r => ({
-  id: r.id, ...fromTs(r.starts_at, r.ends_at), kind: r.kind, status: r.status,
+  id: r.id, ...fromTimes(r.day, r.start_time, r.end_time), kind: r.kind, status: r.status,
   title: r.title || '', clientName: r.client_name || '', phone: r.phone || '', address: r.address || '', note: r.note || '',
 });
 const toRow = j => ({
-  id: j.id, starts_at: toTs(j.day, j.start), ends_at: toTs(j.day, j.start + j.duration), kind: j.kind, status: j.status,
+  id: j.id, day: j.day, start_time: toTime(j.start), end_time: toTime(j.start + j.duration), kind: j.kind, status: j.status,
   title: j.title || null, client_name: j.clientName || null, phone: j.phone || null, address: j.address || null, note: j.note || null,
 });
 
@@ -82,7 +83,7 @@ export async function saveProfile(p) {
 // ---------- owner: jobs ----------
 export async function listJobs() {
   if (!sb) return local.jobs.slice();
-  const { data, error } = await sb.from('jobs').select('*').gte('starts_at', toTs(addDays(today(), -90), 0)).order('starts_at');
+  const { data, error } = await sb.from('jobs').select('*').gte('day', addDays(today(), -90)).order('day').order('start_time');
   if (error) throw error;
   return data.map(fromRow);
 }
@@ -117,9 +118,9 @@ export async function publicProfile(slug) {
 // Only times, never who: [{day,start,duration}]
 export async function publicBusy(slug) {
   if (!sb) return local.jobs.filter(j => j.status !== 'declined').map(({ day, start, duration }) => ({ day, start, duration, status: 'approved' }));
-  const { data, error } = await sb.rpc('public_busy', { p_slug: slug, p_from: toTs(today(), 0), p_to: toTs(addDays(today(), 32), 0) });
+  const { data, error } = await sb.rpc('public_busy', { p_slug: slug, p_from: today(), p_to: addDays(today(), 31) });
   if (error) throw error;
-  return data.map(r => ({ ...fromTs(r.starts_at, r.ends_at), status: 'approved' }));
+  return data.map(r => ({ ...fromTimes(r.day, r.start_time, r.end_time), status: 'approved' }));
 }
 export async function bookRequest(slug, r) {
   if (!sb) {
@@ -127,7 +128,7 @@ export async function bookRequest(slug, r) {
     local.jobs.push({ id: uid(), day: r.day, start: r.start, duration: 1, kind: 'request', status: 'pending', clientName: r.name, phone: r.phone, address: r.address, note: r.note, title: '' });
     saveLocal(); return;
   }
-  const { error } = await sb.rpc('book_request', { p_slug: slug, p_starts_at: toTs(r.day, r.start), p_ends_at: toTs(r.day, r.start + 1), p_name: r.name, p_phone: r.phone, p_address: r.address, p_note: r.note || '' });
-  if (error) throw new Error(/taken/.test(error.message) ? 'taken' : error.message);
+  const { error } = await sb.rpc('book_request', { p_slug: slug, p_day: r.day, p_start: toTime(r.start), p_end: toTime(r.start + 1), p_name: r.name, p_phone: r.phone, p_address: r.address, p_note: r.note || '' });
+  if (error) throw new Error(/taken|closed/.test(error.message) ? 'taken' : error.message);
 }
 export function resetDemo() { if (!sb) { localStorage.removeItem(LS); local = loadLocal(); saveLocal(); } }

@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import * as store from '../store.js';
 import { MessageSheet, useToast } from '../components.jsx';
-import { addDays, today, dayLabel, hh, durText, freeHours, room, overlaps, confirmText } from '../util.js';
+import { addDays, today, dayLabel, hh, durText, freeHours, room, overlaps, confirmText, quoteText, money, uid } from '../util.js';
+
+export const quoteUrl = token => `${location.origin}${location.pathname}#/quote/${encodeURIComponent(token)}`;
 
 export default function Requests({ profile, jobs, reload }) {
   const [msg, setMsg] = useState(null);
@@ -25,6 +27,8 @@ function Request({ job, profile, jobs, reload, onMessage }) {
   const [start, setStart] = useState(job.start);
   const [dur, setDur] = useState(job.duration);
   const [busy, setBusy] = useState(false);
+  const [price, setPrice] = useState(job.price ?? '');
+  const [priceNote, setPriceNote] = useState(job.priceNote || '');
   const days = Array.from({ length: 31 }, (_, i) => addDays(today(), i)).filter(k => k === job.day || freeHours(profile, jobs, k, job.id).length);
   const hours = [...new Set([...(day === job.day ? [job.start] : []), ...freeHours(profile, jobs, day, job.id)])].sort((a, b) => a - b);
   const maxDur = Math.max(1, room(profile, jobs, day, start, job.id));
@@ -39,6 +43,18 @@ function Request({ job, profile, jobs, reload, onMessage }) {
       onMessage({ title: `אישור ל${job.clientName}`, text: confirmText(profile, saved), phone: job.phone });
     } catch (e) { toast(e.message || 'השמירה נכשלה'); setBusy(false); }
   };
+  // Send a price to the client; they approve it from a private link and the card updates.
+  const sendQuote = async () => {
+    const n = Number(String(price).replace(/[^\d.]/g, ''));
+    if (!n) { toast('צריך מחיר'); return; }
+    setBusy(true);
+    try {
+      const saved = await store.saveJob({ ...job, price: n, priceNote: priceNote.trim(), quoteStatus: 'sent', quoteToken: job.quoteToken || uid() });
+      reload(); setBusy(false);
+      onMessage({ title: `הצעת מחיר ל${job.clientName}`, text: quoteText(profile, { ...job, ...saved }, quoteUrl(saved.quoteToken)), phone: job.phone });
+    } catch (e) { toast(e.message || 'השמירה נכשלה'); setBusy(false); }
+  };
+  const priceChanged = job.quoteStatus && Number(price) !== job.price;
   const decline = async () => {
     setBusy(true);
     try { await store.saveJob({ ...job, status: 'declined' }); reload(); toast('הבקשה נדחתה והשעה התפנתה'); }
@@ -62,6 +78,18 @@ function Request({ job, profile, jobs, reload, onMessage }) {
         <div><label htmlFor={`l-${job.id}`}>משך</label>
           <select id={`l-${job.id}`} value={dur} onChange={e => setDur(+e.target.value)}>{Array.from({ length: Math.min(maxDur, 8) }, (_, i) => i + 1).map(n => <option key={n} value={n}>{durText(n)}</option>)}</select></div>
       </div>
+      <div className="quote">
+        <div className="pick">
+          <div><label htmlFor={`p-${job.id}`}>מחיר (₪)</label>
+            <input id={`p-${job.id}`} inputMode="decimal" dir="ltr" value={price} onChange={e => setPrice(e.target.value)} placeholder="0" /></div>
+          <div><label htmlFor={`pn-${job.id}`}>מה כולל (לא חובה)</label>
+            <input id={`pn-${job.id}`} value={priceNote} onChange={e => setPriceNote(e.target.value)} placeholder="למשל: כולל חומרים, לא כולל מע״מ" /></div>
+        </div>
+        <div className="quote-row">
+          <QuoteState job={job} />
+          <button type="button" disabled={busy} onClick={sendQuote}>{!job.quoteStatus ? 'שליחת הצעת מחיר' : priceChanged ? 'שליחת המחיר המעודכן' : 'שליחה שוב'}</button>
+        </div>
+      </div>
       {changed && <p className="small" style={{ color: 'var(--org)', margin: '8px 0 0' }}>שינית את המועד. הלקוח יקבל את המועד החדש בהודעת האישור.</p>}
       <div className="row-gap">
         <button className="pri" disabled={busy} onClick={approve}>אישור {dayLabel(day).replace('יום ', '')}, {hh(start)}</button>
@@ -69,4 +97,11 @@ function Request({ job, profile, jobs, reload, onMessage }) {
       </div>
     </div>
   );
+}
+
+function QuoteState({ job }) {
+  if (job.quoteStatus === 'accepted') return <span className="qs ok">✓ הלקוח אישר {money(job.price)}</span>;
+  if (job.quoteStatus === 'declined') return <span className="qs no">הלקוח דחה את {money(job.price)}</span>;
+  if (job.quoteStatus === 'sent') return <span className="qs wait">נשלחה הצעה {money(job.price)} · ממתין ללקוח</span>;
+  return <span className="muted small">עוד לא נשלח מחיר</span>;
 }

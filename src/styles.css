@@ -138,3 +138,12 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.45)}
 .coll-add input{margin:0}
 .coll-add input[type=tel]{grid-column:1/-1}
 .coll-add button{grid-column:1/-1}
+.quote{margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)}
+.quote input{margin:0}
+.quote-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;flex-wrap:wrap}
+.qs{font-weight:600;font-size:15px}
+.qs.ok{color:var(--green)}.qs.no{color:var(--red)}.qs.wait{color:var(--copper)}
+.quote-page{max-width:520px;margin:0 auto}
+.done.no{border-color:var(--red)}
+.quote .pick{grid-template-columns:110px minmax(0,1fr)}
+.quote .pick>div:first-child{grid-column:auto}

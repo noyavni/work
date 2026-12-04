@@ -18,11 +18,13 @@ const fromRow = r => ({
   id: r.id, ...fromTimes(r.day, r.start_time, r.end_time), kind: r.kind, status: r.status, allDay: !!r.all_day,
   title: r.title || '', clientName: r.client_name || '', phone: r.phone || '', address: r.address || '', note: r.note || '',
   transferTo: r.transferred_to || null,
+  price: r.price != null ? +r.price : null, priceNote: r.price_note || '', quoteStatus: r.quote_status || null, quoteToken: r.quote_token || null,
 });
 const toRow = j => ({
   id: j.id, day: j.day, start_time: toTime(j.start), end_time: toTime(j.start + j.duration), kind: j.kind, status: j.status, all_day: !!j.allDay,
   title: j.title || null, client_name: j.clientName || null, phone: j.phone || null, address: j.address || null, note: j.note || null,
   transferred_to: j.transferTo || null,
+  price: j.price ?? null, price_note: j.priceNote || null, quote_status: j.quoteStatus || null,
 });
 
 // ---------- local demo backend ----------
@@ -143,6 +145,30 @@ export async function bookRequest(slug, r) {
   }
   const { error } = await sb.rpc('book_request', { p_slug: slug, p_day: r.day, p_start: toTime(r.start), p_end: toTime(r.start + 1), p_name: r.name, p_phone: r.phone, p_address: r.address, p_note: r.note || '' });
   if (error) throw new Error(/taken|closed/.test(error.message) ? 'taken' : error.message);
+}
+// ---------- public quote page (no login): the client approves or declines a price ----------
+export async function publicQuote(token) {
+  if (!sb) {
+    const j = local.jobs.find(x => x.quoteToken === token && x.quoteStatus); if (!j) return null;
+    const p = local.profile;
+    return { business: p.name, trade: p.trade, phone: p.phone, day: j.day, start: j.start, duration: j.duration, clientName: (j.clientName || '').split(' ')[0],
+      address: j.address, price: j.price, priceNote: j.priceNote, quoteStatus: j.quoteStatus, status: j.status };
+  }
+  const { data, error } = await sb.rpc('public_quote', { p_token: token });
+  if (error) throw error;
+  const r = data?.[0]; if (!r) return null;
+  return { business: r.business, trade: r.trade, phone: r.phone, ...fromTimes(r.day, r.start_time, r.end_time), clientName: r.client_name, address: r.address,
+    price: r.price != null ? +r.price : null, priceNote: r.price_note || '', quoteStatus: r.quote_status, status: r.status };
+}
+export async function quoteRespond(token, accept) {
+  if (!sb) {
+    const j = local.jobs.find(x => x.quoteToken === token);
+    if (!j || j.quoteStatus !== 'sent' || !['pending', 'approved'].includes(j.status)) throw new Error('not open');
+    j.quoteStatus = accept ? 'accepted' : 'declined'; saveLocal(); return j.quoteStatus;
+  }
+  const { data, error } = await sb.rpc('quote_respond', { p_token: token, p_accept: accept });
+  if (error) throw new Error(/not open/.test(error.message) ? 'not open' : error.message);
+  return data;
 }
 export function resetDemo() { if (!sb) { localStorage.removeItem(LS); local = loadLocal(); saveLocal(); } }
 

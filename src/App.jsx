@@ -7,8 +7,9 @@ import Clients from './screens/Clients.jsx';
 import Settings from './screens/Settings.jsx';
 import Booking from './screens/Booking.jsx';
 import Login from './screens/Login.jsx';
+import Quote from './screens/Quote.jsx';
 
-// Routes live in the hash so the app works on any static host: #/, #/requests, #/clients, #/settings, #/book/<slug>
+// Routes live in the hash so the app works on any static host: #/, #/requests, #/clients, #/settings, #/book/<slug>, #/quote/<token>
 const readRoute = () => (location.hash.replace(/^#\/?/, '') || 'calendar').split('/');
 function useRoute() {
   const [r, setR] = useState(readRoute);
@@ -18,7 +19,8 @@ function useRoute() {
 
 export default function App() {
   const route = useRoute();
-  return <ToastProvider>{route[0] === 'book' ? <Booking slug={decodeURIComponent(route[1] || '')} /> : <Owner page={route[0]} />}</ToastProvider>;
+  const arg = decodeURIComponent(route[1] || '');
+  return <ToastProvider>{route[0] === 'book' ? <Booking slug={arg} /> : route[0] === 'quote' ? <Quote token={arg} /> : <Owner page={route[0]} />}</ToastProvider>;
 }
 
 function Owner({ page }) {

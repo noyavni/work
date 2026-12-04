@@ -22,6 +22,9 @@ create table if not exists jobs (
   all_day boolean not null default false,  -- part of a whole-day block (vacation, sick day)
   title text, client_name text, phone text, address text, note text,
   transferred_to jsonb,  -- {name, trade, phone} of the colleague who took the job
+  price numeric(10,2), price_note text,  -- quote for the client
+  quote_status text check (quote_status in ('sent','accepted','declined')),
+  quote_token uuid not null default gen_random_uuid() unique,  -- the client's private link to the quote
   created_at timestamptz default now()
 );
 create index if not exists jobs_owner_day on jobs (owner, day);
@@ -31,6 +34,10 @@ alter table profiles add column if not exists colleagues jsonb not null default 
 alter table jobs add column if not exists transferred_to jsonb;
 alter table jobs drop constraint if exists jobs_status_check;
 alter table jobs add constraint jobs_status_check check (status in ('pending','approved','declined','transferred'));
+alter table jobs add column if not exists price numeric(10,2);
+alter table jobs add column if not exists price_note text;
+alter table jobs add column if not exists quote_status text check (quote_status in ('sent','accepted','declined'));
+alter table jobs add column if not exists quote_token uuid not null default gen_random_uuid() unique;
 
 -- Each professional sees and changes only their own rows.
 alter table profiles enable row level security;
@@ -41,7 +48,11 @@ drop policy if exists own_jobs on jobs;
 create policy own_jobs on jobs for all using (owner = auth.uid()) with check (owner = auth.uid());
 
 -- Live updates for the owner's calendar.
-alter publication supabase_realtime add table jobs;
+do $$ begin
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'jobs') then
+    alter publication supabase_realtime add table jobs;
+  end if;
+end $$;
 
 -- Public booking page: three functions that clients may call without logging in.
 -- They expose only the name, working hours and taken times, never other clients' details.
@@ -85,5 +96,28 @@ begin
   return v_id;
 end $$;
 
+-- Quote page: the client opens a private link (quote_token) and approves or declines the price.
+create or replace function public_quote(p_token uuid)
+returns table (business text, trade text, phone text, day date, start_time time, end_time time,
+               client_name text, address text, price numeric, price_note text, quote_status text, status text)
+language sql security definer set search_path = public stable as $$
+  select p.name, p.trade, p.phone, j.day, j.start_time, j.end_time, split_part(j.client_name, ' ', 1), j.address,
+         j.price, j.price_note, j.quote_status, j.status
+  from jobs j join profiles p on p.id = j.owner
+  where j.quote_token = p_token and j.quote_status is not null
+$$;
+
+create or replace function quote_respond(p_token uuid, p_accept boolean)
+returns text language plpgsql security definer set search_path = public as $$
+declare v text;
+begin
+  update jobs set quote_status = case when p_accept then 'accepted' else 'declined' end
+  where quote_token = p_token and quote_status = 'sent' and status in ('pending','approved')
+  returning quote_status into v;
+  if v is null then raise exception 'not open'; end if;
+  return v;
+end $$;
+
 grant execute on function public_profile(text), public_busy(text, date, date),
-  book_request(text, date, time, time, text, text, text, text) to anon, authenticated;
+  book_request(text, date, time, time, text, text, text, text),
+  public_quote(uuid), quote_respond(uuid, boolean) to anon, authenticated;

@@ -42,7 +42,11 @@ const hi = j => (firstName(j.clientName) ? `היי ${firstName(j.clientName)}` :
 const sign = p => firstName(p.name);
 const at = j => (j.address ? ` ב${j.address}` : '');
 const whenWord = k => (k === today() ? 'היום' : k === addDays(today(), 1) ? 'מחר' : `ב${dayLabel(k)}`);
-export const confirmText = (p, j) => `${hi(j)}, קבענו! נתראה ${whenWord(j.day)} ב-${hh(j.start)}${at(j)}.\nאם משהו משתנה, פשוט לכתוב לי כאן.\n${sign(p)}`;
+export const money = n => `₪${Number(n).toLocaleString('he-IL', { maximumFractionDigits: 2 })}`;
+const agreed = j => (j.price != null && j.quoteStatus === 'accepted' ? `\nהמחיר כמו שסיכמנו: ${money(j.price)}` : '');
+export const confirmText = (p, j) => `${hi(j)}, קבענו! נתראה ${whenWord(j.day)} ב-${hh(j.start)}${at(j)}.${agreed(j)}\nאם משהו משתנה, פשוט לכתוב לי כאן.\n${sign(p)}`;
+// Price offer sent with a private link where the client approves it.
+export const quoteText = (p, j, url) => `${hi(j)}, תודה על הפנייה!\nלגבי ${j.title || j.note || 'העבודה'} ${whenWord(j.day)} ב-${hh(j.start)}:\nהמחיר: ${money(j.price)}${j.priceNote ? `\n${j.priceNote}` : ''}\nלאישור ההצעה: ${url}\n${sign(p)}`;
 // Handing a job to a colleague: one message to the colleague with the job, one to the client with the colleague.
 const until = j => `${hh(j.start)} עד ${hh(j.start + j.duration)}`;
 export const colleagueText = (p, j, c) => [

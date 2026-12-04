@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import * as store from '../store.js';
 import { Sheet, MessageSheet, useToast, Logo, copy } from '../components.jsx';
 import { Colleagues } from './Settings.jsx';
-import { DAY_NAMES, addDays, today, parseDay, dayLabel, hh, durText, hoursFor, holding, isPast, overlaps, room, freeHours, confirmText, reminderText, waLink, colleagueText, transferClientText } from '../util.js';
+import { DAY_NAMES, addDays, today, parseDay, dayLabel, hh, durText, hoursFor, holding, isPast, overlaps, room, freeHours, confirmText, reminderText, waLink, colleagueText, transferClientText, money } from '../util.js';
 
 export default function Calendar({ profile, jobs, reload, setProfile }) {
   const [from, setFrom] = useState(today());
@@ -144,6 +144,7 @@ export function JobCard({ job, onOpen }) {
       <h3>{job.title || job.note || (job.kind === 'block' ? 'זמן חסום' : 'פנייה מלקוח')}<span className="tag">{tag}</span></h3>
       {(job.clientName || job.phone) && <p>{[job.clientName, job.phone].filter(Boolean).join(' · ')}</p>}
       {job.address && <p>{job.address}</p>}
+      {job.price != null && job.quoteStatus && <p>{money(job.price)} · {job.quoteStatus === 'accepted' ? 'הלקוח אישר' : job.quoteStatus === 'declined' ? 'הלקוח דחה' : 'ממתין ללקוח'}</p>}
     </button>
   );
 }

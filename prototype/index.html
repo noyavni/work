@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>יומן חשמלאי</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700&family=Assistant:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday work tool, calm and quick to use on a job site
+   IDEA a tradesperson's appointment book with a voltage-tester yellow tab on each confirmed job
+   PICTURE the day's schedule itself: large hanging times, jobs, open hours, waiting requests
+   COLOUR white ground, near-black ink, cobalt #1f45d6 band and confirmed jobs, tester yellow #ffd200 accent, orange for waiting
+   TYPE Rubik 700 titles + Assistant text
+   LAYOUT laptop: day strip across, day agenda right, requests and reminders left; phone: stacked */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111318);--ink:light-dark(#15171c,#eceef3);--mute:light-dark(#5d6270,#a3a8b5);--line:light-dark(#e3e5ea,#2a2e37);--panel:light-dark(#f5f6f8,#1a1d24);--blue:light-dark(#1f45d6,#5b7cff);--band:light-dark(#1f45d6,#18254f);--yel:#ffd200;--org:light-dark(#d76a00,#ff9d3d);--red:light-dark(#c42b1c,#ff7466)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Assistant,Arial,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Rubik,Assistant,sans-serif;line-height:1.1;margin:0;letter-spacing:-.01em}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button,.btn{cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 16px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;color:inherit}
+button:disabled{cursor:default}
+:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.no{color:var(--red)}
+.top{background:var(--band);color:#fff;padding:18px max(5vw,16px) 0}
+.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;max-width:1240px;margin:auto}
+.top h1{font-size:clamp(26px,4vw,38px)}
+.top p{margin:2px 0 0;opacity:.88}
+.mode{display:flex;background:rgba(255,255,255,.14);border-radius:12px;padding:4px;gap:4px}
+.mode a{color:#fff;text-decoration:none;padding:10px 16px;border-radius:9px;font-weight:700;min-height:44px;display:flex;align-items:center}
+.mode a.on{background:var(--yel);color:#15171c}
+.week{display:flex;gap:6px;max-width:1240px;margin:18px auto 0;overflow-x:auto;scrollbar-width:thin}
+.week button{flex:1 0 92px;background:transparent;border:0;border-radius:12px 12px 0 0;color:#fff;padding:10px 6px 12px;text-align:center;min-height:76px;display:grid;gap:2px}
+.week button.on{background:var(--bg);color:var(--ink)}
+.week button:disabled{opacity:.45}
+.week b{font-family:Rubik,sans-serif;font-size:22px;line-height:1}
+.week small{font-size:13px;opacity:.88}
+.load{height:6px;border-radius:3px;background:rgba(255,255,255,.25);overflow:hidden}
+.week .on .load{background:var(--line)}
+.load i{display:block;height:100%;background:var(--yel)}
+main{max-width:1240px;margin:auto;padding:24px max(5vw,16px) 48px}
+.grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:28px;align-items:start}
+h2{font-size:24px;margin-bottom:12px}
+.row{display:grid;grid-template-columns:4.2em minmax(0,1fr);gap:14px;border-top:1px solid var(--line);padding:10px 0;align-items:start}
+.t{font-family:Rubik,sans-serif;font-size:22px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.t small{display:block;font-size:13px;color:var(--mute);font-weight:500}
+.job{border-radius:12px;padding:12px 14px;background:var(--panel);border-inline-start:6px solid var(--blue)}
+.job.pend{border-inline-start-color:var(--org);background:color-mix(in srgb,var(--org) 10%,var(--bg))}
+.job.blk{border-inline-start-color:var(--mute)}
+.job h3{font-size:18px}
+.job p{margin:2px 0 0;color:var(--mute)}
+.tag{display:inline-block;font-size:13px;font-weight:700;padding:1px 8px;border-radius:6px;background:var(--yel);color:#15171c;margin-inline-start:6px;vertical-align:2px;white-space:nowrap}
+.pend .tag{background:var(--org);color:#fff}
+.blk .tag{background:var(--line);color:var(--ink)}
+.free{border:1.5px dashed var(--line);min-height:44px;width:100%;justify-content:flex-start;color:var(--mute);background:transparent}
+.free:hover{border-color:var(--blue);color:var(--blue)}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.side{display:grid;gap:28px}
+.card{border:1px solid var(--line);border-radius:14px;padding:16px}
+.card+.card{margin-top:10px}
+.when{font-family:Rubik,sans-serif;font-size:20px;font-weight:700;margin-bottom:8px}
+.pick{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:10px}
+.pick label{margin:0 0 2px;font-size:14px}
+.msg{background:var(--panel);border-radius:10px;padding:10px 12px;margin:8px 0;font-size:15px;white-space:pre-wrap}
+.empty{color:var(--mute);padding:14px;border:1px dashed var(--line);border-radius:12px}
+input,select,textarea{width:100%;min-height:44px;border:1px solid color-mix(in srgb,var(--ink) 25%,transparent);border-radius:10px;padding:8px 12px;background:var(--bg)}
+label{display:block;font-weight:600;margin:12px 0 4px}
+.cl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:start}
+.hours{display:grid;grid-template-columns:repeat(auto-fill,minmax(7.2em,1fr));gap:8px}
+.hours button{min-height:56px;display:grid;gap:0;line-height:1.2;font-variant-numeric:tabular-nums;font-size:18px}
+.hours button small{font-size:13px;font-weight:600}
+.hours button.av{border-color:var(--blue);color:var(--blue)}
+.hours button.av small{color:var(--mute)}
+.hours button.tk{background:var(--panel);color:var(--mute);border-style:dashed;text-decoration:line-through;text-decoration-thickness:1px}
+.hours button.on{background:var(--yel);border-color:var(--yel);color:#15171c}
+.hours button.on small{color:#15171c}
+.sum{background:var(--band);color:#fff;border-radius:16px;padding:20px;margin-bottom:16px}
+.sum .big{font-family:Rubik,sans-serif;font-size:clamp(28px,5vw,40px);font-weight:700;line-height:1.05;margin:6px 0}
+.sum p{margin:4px 0;opacity:.92}
+.done{border:2px solid var(--org);border-radius:14px;padding:16px;margin-top:16px}
+.state{font-size:14px;color:var(--mute);margin:0 0 14px}
+.state:empty{display:none}
+.note{font-size:13px;color:var(--mute);margin-top:28px}
+.toast{position:fixed;inset-inline:16px;bottom:16px;margin:auto;max-width:440px;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;opacity:0;transform:translateY(10px);transition:.2s;pointer-events:none;text-align:center;z-index:9}
+.toast.show{opacity:1;transform:none}
+dialog{border:0;border-radius:16px;padding:20px;max-width:440px;width:calc(100% - 32px);background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.seg{display:flex;gap:6px}.seg label{flex:1;margin:0;display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:0 12px;min-height:44px;font-weight:600}
+.seg input{width:auto;min-height:0}
+[hidden]{display:none!important}
+@media(max-width:860px){.grid,.cl{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.week{gap:2px}.week button{flex-basis:78px;padding:8px 2px 10px}.week b{font-size:18px}.t{font-size:18px}.row{grid-template-columns:3.6em minmax(0,1fr);gap:10px}.pick{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.pick div:first-child{grid-column:1/-1}}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="bar">
+    <div><h1>היומן של אבי חשמל</h1><p id="sub"></p></div>
+    <nav class="mode" id="modeNav" aria-label="תצוגה"><a href="#pro" id="mPro">היומן שלי</a><a href="#client" id="mCl">מה הלקוח רואה</a></nav>
+  </div>
+  <div class="week" id="week"></div>
+</header>
+
+<main id="pro">
+  <p class="state" id="st1"></p>
+  <div class="grid">
+    <section><h2 id="dayTitle"></h2><div id="agenda"></div></section>
+    <div class="side">
+      <section id="reqBox"><h2>בקשות לאישור <span id="pCount"></span></h2><div id="reqs"></div></section>
+      <section><h2>תזכורות למחר</h2><div id="rem"></div></section>
+    </div>
+  </div>
+  <p class="note" id="note"></p>
+</main>
+
+<main id="client" hidden>
+  <p class="state" id="st2"></p>
+  <div class="cl">
+    <section>
+      <h2 id="cTitle"></h2>
+      <p style="margin:-6px 0 12px;color:var(--mute)">שעות פנויות מסומנות בכחול. שעות תפוסות מחוקות.</p>
+      <div class="hours" id="hours"></div>
+    </section>
+    <section>
+      <div class="sum" aria-live="polite"><div>המועד שבחרתם</div><div class="big" id="sWhen">עוד לא נבחרה שעה</div><p>התור נקבע סופית רק אחרי שאבי מאשר את היום והשעה.</p></div>
+      <form id="bk" novalidate>
+        <label for="nm">שם מלא</label><input id="nm" autocomplete="name">
+        <label for="ph">טלפון</label><input id="ph" type="tel" inputmode="tel" autocomplete="tel" placeholder="050-0000000">
+        <label for="ad">כתובת</label><input id="ad" autocomplete="street-address">
+        <label for="ds">מה צריך לעשות?</label><textarea id="ds" rows="3" placeholder="למשל: שקע שלא עובד במטבח"></textarea>
+        <p id="err" class="no" role="alert"></p>
+        <button class="pri" type="submit" style="width:100%">שליחת בקשה לאישור</button>
+        <div id="done" class="done" hidden></div>
+      </form>
+    </section>
+  </div>
+</main>
+
+<dialog id="addDlg"><form method="dialog" id="addForm">
+  <h3 style="font-size:22px">הוספה ליומן</h3><p id="addWhen" style="margin:4px 0 0;color:var(--mute)"></p>
+  <div class="seg" style="margin-top:12px"><label><input type="radio" name="kind" value="job" checked> עבודה</label><label><input type="radio" name="kind" value="blk"> חסימת זמן</label></div>
+  <label for="aT">כותרת</label><input id="aT" placeholder="למשל: החלפת שקעים">
+  <div id="aCl"><label for="aN">שם לקוח (לא חובה)</label><input id="aN"><label for="aP">טלפון (לא חובה)</label><input id="aP" type="tel" inputmode="tel"><label for="aA">כתובת (לא חובה)</label><input id="aA"></div>
+  <label for="aD">משך</label><select id="aD"></select>
+  <div class="acts"><button class="pri" value="ok">שמירה</button><button value="cancel" formnovalidate>ביטול</button></div>
+</form></dialog>
+<dialog id="msgDlg"><h3 id="mT" style="font-size:22px"></h3><div class="msg" id="mB"></div><div class="acts"><a class="btn pri" id="mWa" target="_blank" rel="noopener">שליחה בוואטסאפ</a><button type="button" id="mCp">העתקה</button><button type="button" id="mX">סגירה</button></div><p id="mPh" style="color:var(--mute);font-size:14px"></p></dialog>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const HOURS={0:[8,18],1:[8,18],2:[8,18],3:[8,18],4:[8,18],5:[8,13]};
+const DN=['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const parse=k=>{const[a,b,c]=String(k).split('-').map(Number);return new Date(a,b-1,c)};
+const hh=h=>h+':00';
+const dLabel=k=>{const d=parse(k);return 'יום '+DN[d.getDay()]+' '+d.getDate()+'.'+(d.getMonth()+1)};
+const durTxt=n=>n===1?'שעה':n===2?'שעתיים':n+' שעות';
+
+// two weeks of working days, Saturday off
+const days=[];{const d=new Date();d.setHours(0,0,0,0);for(let i=0;i<14;i++){if(d.getDay()!==6)days.push(key(d));d.setDate(d.getDate()+1)}}
+const tomorrow=(()=>{const d=new Date();d.setDate(d.getDate()+1);return key(d)})();
+const span=k=>HOURS[parse(k).getDay()]||[0,0];
+
+let jobs=[],db=null,isPro=true,sel=0,cDay=0,cHour=null;
+const toast=t=>{const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),2600)};
+const valid=j=>j&&typeof j.day==='string'&&Number.isFinite(+j.s)&&Number.isFinite(+j.d);
+const dayJobs=k=>jobs.filter(j=>j.day===k).sort((a,b)=>a.s-b.s);
+const busy=(k,s,d,skip)=>dayJobs(k).some(j=>j.id!==skip&&s<+j.s+ +j.d&&+j.s<s+d);
+const past=(k,h)=>{const n=new Date();return k===key(n)&&h<=n.getHours()};
+const fits=(k,s,skip)=>{let n=0;const[,b]=span(k);while(s+n<b&&!busy(k,s+n,1,skip))n++;return n};
+const freeHours=(k,skip)=>{const[a,b]=span(k),o=[];for(let h=a;h<b;h++)if(!past(k,h)&&!busy(k,h,1,skip))o.push(h);return o};
+
+// storage: shared db when available, otherwise this browser only
+const LS='yoman2.jobs';
+function localLoad(){try{const v=JSON.parse(localStorage.getItem(LS));if(Array.isArray(v))return v.filter(valid)}catch(e){}
+  return [{id:'d1',day:days[1],s:8,d:2,kind:'job',st:'ok',title:'בדיקת מערכת חשמל',nm:'רונית כהן',ph:'052-5550134',ad:'הרצל 12, רחובות'},{id:'d2',day:days[1],s:11,d:1,kind:'blk',st:'ok',title:'איסוף ציוד מהספק'},{id:'d3',day:days[1],s:14,d:1,kind:'req',st:'pend',nm:'דנה אברהם',ph:'050-5550172',ad:'ויצמן 30, רחובות',ds:'המפסק בלוח קופץ כל ערב'}]}
+const localSave=()=>{try{localStorage.setItem(LS,JSON.stringify(jobs))}catch(e){}};
+const pub=j=>({day:j.day,s:+j.s,d:+j.d,st:j.st});
+// shared layout: jobs/<id> full details (owner only), busy/<id> just the times (everyone),
+// inbox/<clientId> {reqs:{id:request}} each client's own requests (client writes, owner reads)
+let uid=null,inbox={};
+async function dropReq(u,id){const r={...(inbox[u]||{})};delete r[id];await db.doc('inbox/'+u).set({reqs:r})}
+async function put(j){
+  if(!db){const i=jobs.findIndex(x=>x.id===j.id);if(i<0)jobs.push(j);else jobs[i]=j;localSave();render();return}
+  if(!isPro){const ref=db.doc('inbox/'+uid),cur=await ref.get(),r={...((cur.exists&&cur.data().reqs)||{})};r[j.id]=j;await ref.set({reqs:r});await db.doc('busy/'+j.id).set(pub(j));return}
+  const {_u,...body}=j;await db.doc('jobs/'+j.id).set(body);await db.doc('busy/'+j.id).set(pub(j));if(_u)await dropReq(_u,j.id);
+}
+async function del(id){
+  if(!db){jobs=jobs.filter(j=>j.id!==id);localSave();render();return}
+  const j=jobs.find(x=>x.id===id);
+  if(j&&j._u){await db.doc('busy/'+id).delete();await dropReq(j._u,id);return}
+  await db.doc('jobs/'+id).delete();await db.doc('busy/'+id).delete();
+}
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const safe=async(fn,okMsg)=>{try{await fn();if(okMsg)toast(okMsg);return true}catch(e){toast(e&&e.code==='quota_exceeded'?'היומן מלא. צריך למחוק עבודות ישנות.':'השמירה נכשלה. נסו שוב.');return false}};
+
+function renderWeek(){
+  const cl=location.hash==='#client'||!isPro;
+  $('week').innerHTML=days.map((k,i)=>{const d=parse(k),[a,b]=span(k),list=dayJobs(k),used=list.reduce((t,j)=>t+ +j.d,0),pend=list.filter(j=>j.st==='pend').length,fr=freeHours(k).length,on=cl?i===cDay:i===sel;
+    const info=cl?(fr?fr+' פנויות':'מלא'):(pend?pend+' לאישור':fr+' פנויות');
+    return `<button type="button" data-i="${i}" class="${on?'on':''}" aria-pressed="${on}" ${cl&&!fr?'disabled':''}><small>${i===0?'היום':DN[d.getDay()]}</small><b>${d.getDate()}.${d.getMonth()+1}</b><small>${info}</small><span class="load"><i style="width:${Math.min(100,used/(b-a)*100)}%"></i></span></button>`}).join('');
+}
+
+function jobCard(j,inSide){
+  const id=esc(j.id);
+  if(j.kind==='blk')return `<div class="job blk"><h3>${esc(j.title||'זמן חסום')}<span class="tag">חסום</span></h3><div class="acts"><button type="button" data-del="${id}">הסרה</button></div></div>`;
+  const pend=j.st==='pend',who=[j.nm,j.ph].filter(Boolean).map(esc).join(' · ');
+  let acts='';
+  if(pend&&inSide){const fr=freeHours(j.day,j.id),hs=(fr.includes(+j.s)?fr:[+j.s,...fr]).sort((a,b)=>a-b);
+    acts=`<div class="pick"><div><label for="pd-${id}">יום</label><select id="pd-${id}" data-pd="${id}">${days.filter(k=>freeHours(k,j.id).length||k===j.day).map(k=>`<option value="${k}" ${k===j.day?'selected':''}>${dLabel(k)}</option>`).join('')}</select></div>
+    <div><label for="ps-${id}">שעה</label><select id="ps-${id}" data-ps="${id}">${hs.map(h=>`<option value="${h}" ${h===+j.s?'selected':''}>${hh(h)}</option>`).join('')}</select></div>
+    <div><label for="pl-${id}">משך</label><select id="pl-${id}" data-pl="${id}">${[1,2,3,4,5,6].filter(n=>n<=Math.max(1,fits(j.day,+j.s,j.id))).map(n=>`<option value="${n}" ${n===+j.d?'selected':''}>${durTxt(n)}</option>`).join('')}</select></div></div>
+    <div class="acts"><button class="pri" type="button" data-ok="${id}">אישור היום והשעה</button><button class="no" type="button" data-no="${id}">דחייה</button></div>`}
+  else if(pend)acts='<p><a href="#reqBox">לאישור ברשימת הבקשות</a></p>';
+  else acts=`<div class="acts">${j.ph?`<button type="button" data-msg="${id}">הודעה ללקוח</button>`:''}<button class="no" type="button" data-cx="${id}">ביטול</button></div>`;
+  return `<div class="job ${pend?'pend':''}"><h3>${esc(j.title||j.ds||'פנייה מלקוח')}<span class="tag">${pend?'ממתין לאישור':'מאושר'}</span></h3>
+  ${who?`<p>${who}</p>`:''}${j.ad?`<p>${esc(j.ad)}</p>`:''}${j.title&&j.ds?`<p>״${esc(j.ds)}״</p>`:''}${acts}</div>`;
+}
+
+function renderAgenda(){
+  const k=days[sel],[a,b]=span(k),list=dayJobs(k);let h=a,html='';
+  $('dayTitle').textContent=(sel===0?'היום, ':'')+dLabel(k);
+  while(h<b){const j=list.find(x=>+x.s<=h&&h<+x.s+ +x.d);
+    if(j){html+=`<div class="row"><div class="t">${hh(+j.s)}<small>עד ${hh(+j.s+ +j.d)}</small></div>${jobCard(j,false)}</div>`;h=Math.max(h+1,+j.s+ +j.d)}
+    else{html+=past(k,h)?`<div class="row"><div class="t" style="color:var(--mute)">${hh(h)}</div><p style="margin:10px 0;color:var(--mute)">עבר</p></div>`:`<div class="row"><div class="t">${hh(h)}</div><button type="button" class="free" data-add="${h}">פנוי ללקוחות · הוספת עבודה או חסימה</button></div>`;h++}}
+  $('agenda').innerHTML=html;
+}
+
+function msgFor(j,kind){return kind==='rem'?`שלום ${j.nm||''}, כאן אבי חשמל. תזכורת: מחר, ${dLabel(j.day)}, בשעה ${hh(+j.s)} אגיע${j.ad?' ל'+j.ad:''}. לשינוי מועד אפשר להשיב להודעה.`:`שלום ${j.nm||''}, כאן אבי חשמל. התור שלך אושר: ${dLabel(j.day)} בשעה ${hh(+j.s)}${j.ad?', '+j.ad:''}. נתראה!`}
+const wa=(ph,t)=>'https://wa.me/972'+String(ph).replace(/\D/g,'').replace(/^0/,'')+'?text='+encodeURIComponent(t);
+const copy=t=>{if(!navigator.clipboard){toast('ההעתקה לא זמינה כאן. אפשר לסמן את הטקסט ולהעתיק.');return}navigator.clipboard.writeText(t).then(()=>toast('ההודעה הועתקה'),()=>toast('ההעתקה נחסמה. אפשר לסמן את הטקסט ולהעתיק.'))};
+let msgText='';
+function openMsg(j,kind){$('mT').textContent=(kind==='rem'?'תזכורת ל':'אישור ל')+(j.nm||'לקוח');msgText=msgFor(j,kind);$('mB').textContent=msgText;$('mWa').href=wa(j.ph,msgText);$('mPh').textContent='טלפון: '+j.ph;$('msgDlg').showModal()}
+
+function renderSide(){
+  const p=jobs.filter(j=>j.st==='pend').sort((a,b)=>a.day.localeCompare(b.day)||a.s-b.s);
+  $('pCount').textContent=p.length?'('+p.length+')':'';
+  $('reqs').innerHTML=p.length?p.map(j=>`<div class="card"><div class="when">${dLabel(j.day)}, ${hh(+j.s)}</div>${jobCard(j,true)}</div>`).join(''):'<div class="empty">אין בקשות חדשות. כשלקוח יבחר שעה, הבקשה תופיע כאן לאישור.</div>';
+  const r=jobs.filter(j=>j.st==='ok'&&j.kind!=='blk'&&j.ph&&j.day===tomorrow).sort((a,b)=>a.s-b.s);
+  $('rem').innerHTML=r.length?r.map(j=>`<div class="card"><b>${hh(+j.s)} · ${esc(j.nm||j.title)}</b><div class="msg">${esc(msgFor(j,'rem'))}</div><div class="acts"><a class="btn pri" href="${esc(wa(j.ph,msgFor(j,'rem')))}" target="_blank" rel="noopener">שליחה בוואטסאפ</a><button type="button" data-rem="${esc(j.id)}">העתקה</button></div></div>`).join(''):'<div class="empty">אין מחר עבודות מאושרות עם מספר טלפון.</div>';
+}
+
+function renderClient(){
+  if(!freeHours(days[cDay]).length){const f=days.findIndex(k=>freeHours(k).length);if(f>=0)cDay=f}
+  const k=days[cDay],[a,b]=span(k);
+  $('cTitle').textContent='בחרו שעה, '+dLabel(k);
+  if(cHour!==null&&busy(k,cHour,1)){cHour=null;$('err').textContent='השעה שבחרתם נתפסה הרגע. בחרו שעה אחרת.'}
+  let h='';for(let x=a;x<b;x++){if(past(k,x))continue;const tk=busy(k,x,1),on=x===cHour;
+    h+=tk?`<button type="button" class="tk" disabled>${hh(x)}<small>תפוס</small></button>`:`<button type="button" class="${on?'on':'av'}" data-h="${x}" aria-pressed="${on}">${hh(x)}<small>${on?'נבחר':'פנוי'}</small></button>`}
+  $('hours').innerHTML=h||'<div class="empty">אין שעות פנויות ביום הזה. בחרו יום אחר למעלה.</div>';
+  $('sWhen').textContent=cHour===null?'עוד לא נבחרה שעה':dLabel(k)+', '+hh(cHour);
+}
+
+function render(){
+  const cl=location.hash==='#client'||!isPro;
+  $('pro').hidden=cl;$('client').hidden=!cl;$('modeNav').hidden=!isPro;
+  $('mPro').classList.toggle('on',!cl);$('mCl').classList.toggle('on',cl);
+  $('sub').textContent=!isPro?'בחרו יום ושעה פנויים, ואבי יאשר את התור':cl?'כך הלקוח רואה את היומן: שעות פנויות ותפוסות, בלי פרטים של לקוחות אחרים':'העבודות שלך, בקשות שמחכות לאישור ותזכורות ללקוחות';
+  renderWeek();if(cl)renderClient();else{renderAgenda();renderSide()}
+}
+
+let addHour=null;
+function fillDur(){const n=Math.max(1,fits(days[sel],addHour));$('aD').innerHTML=[1,2,3,4,5,6,7,8,9,10].filter(x=>x<=n).map(x=>`<option value="${x}">${durTxt(x)}, עד ${hh(addHour+x)}</option>`).join('')}
+const kindSel=()=>document.querySelector('input[name=kind]:checked').value;
+document.querySelectorAll('input[name=kind]').forEach(r=>r.addEventListener('change',()=>{$('aCl').hidden=kindSel()==='blk';$('aT').placeholder=kindSel()==='blk'?'למשל: זמן אישי':'למשל: החלפת שקעים'}));
+
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const D=b.dataset,find=id=>jobs.find(j=>j.id===id);
+  if(D.i!==undefined){if(location.hash==='#client'||!isPro){cDay=+D.i;cHour=null;$('err').textContent=''}else sel=+D.i;render();return}
+  if(D.h!==undefined){cHour=+D.h;$('err').textContent='';renderClient();return}
+  if(D.add!==undefined){addHour=+D.add;$('addWhen').textContent=dLabel(days[sel])+', משעה '+hh(addHour);$('addForm').reset();$('aCl').hidden=false;fillDur();$('addDlg').showModal();return}
+  if(D.ok){const j={...find(D.ok)},day=$('pd-'+D.ok).value,s=+$('ps-'+D.ok).value,d=+$('pl-'+D.ok).value;
+    if(busy(day,s,d,j.id)){toast('המועד הזה כבר תפוס. בחרו שעה אחרת.');return}
+    Object.assign(j,{day,s,d,st:'ok'});safe(()=>put(j)).then(ok=>{if(!ok)return;if(j.ph)openMsg(j,'ok');else toast('התור אושר')});return}
+  if(D.no){safe(()=>del(D.no),'הבקשה נדחתה והשעה התפנתה');return}
+  if(D.cx){safe(()=>del(D.cx),'העבודה בוטלה והשעה התפנתה');return}
+  if(D.del){safe(()=>del(D.del),'החסימה הוסרה');return}
+  if(D.msg){openMsg(find(D.msg),'ok');return}
+  if(D.rem){copy(msgFor(find(D.rem),'rem'));return}
+});
+document.addEventListener('change',e=>{const t=e.target,D=t.dataset;
+  if(D.pd){const id=D.pd;$('ps-'+id).innerHTML=freeHours(t.value,id).map(h=>`<option value="${h}">${hh(h)}</option>`).join('')}
+  if(D.pd||D.ps){const id=D.pd||D.ps,day=$('pd-'+id).value,s=+$('ps-'+id).value,n=Math.max(1,fits(day,s,id)),cur=+$('pl-'+id).value||1;$('pl-'+id).innerHTML=[1,2,3,4,5,6].filter(x=>x<=n).map(x=>`<option value="${x}" ${x===Math.min(cur,n)?'selected':''}>${durTxt(x)}</option>`).join('')}
+});
+$('mX').addEventListener('click',()=>$('msgDlg').close());
+$('mCp').addEventListener('click',()=>copy(msgText));
+$('addDlg').addEventListener('close',()=>{if($('addDlg').returnValue!=='ok'||addHour===null)return;const k=kindSel(),d=+$('aD').value||1,day=days[sel];
+  if(busy(day,addHour,d)){toast('השעות האלה כבר תפוסות');return}
+  const j={id:newId(),day,s:addHour,d,kind:k,st:'ok',title:$('aT').value.trim()||(k==='blk'?'זמן חסום':'עבודה')};
+  if(k==='job'){j.nm=$('aN').value.trim();j.ph=$('aP').value.trim();j.ad=$('aA').value.trim()}
+  addHour=null;safe(()=>put(j),'נוסף ליומן. השעות האלה כבר לא פנויות ללקוחות.')});
+$('bk').addEventListener('submit',e=>{e.preventDefault();const nm=$('nm').value.trim(),ph=$('ph').value.trim(),ad=$('ad').value.trim(),k=days[cDay];
+  const miss=[cHour===null&&'שעה',!nm&&'שם',ph.replace(/\D/g,'').length<9&&'טלפון תקין',!ad&&'כתובת'].filter(Boolean);
+  if(miss.length){$('err').textContent='חסר: '+miss.join(', ');return}
+  if(busy(k,cHour,1)){$('err').textContent='השעה הזו נתפסה הרגע. בחרו שעה אחרת.';renderClient();return}
+  const j={id:newId(),day:k,s:cHour,d:1,kind:'req',st:'pend',nm,ph,ad,ds:$('ds').value.trim()},when=dLabel(k)+', '+hh(cHour);
+  safe(()=>put(j)).then(ok=>{if(!ok)return;$('err').textContent='';$('done').hidden=false;$('done').innerHTML=`<h3>הבקשה נשלחה</h3><p>${esc(when)}</p><p>השעה שמורה עבורך עד שאבי יאשר את היום והשעה. אחרי האישור תקבל ממנו הודעה.</p>`;$('bk').querySelectorAll('input,textarea').forEach(x=>x.value='');cHour=null;renderClient();$('done').scrollIntoView({block:'nearest'})})});
+window.addEventListener('hashchange',render);
+
+// boot: local sample first, then switch to the shared calendar if this view has one
+if(past(days[0],span(days[0])[1]-1))sel=1;
+jobs=localLoad();render();
+$('note').textContent='נתוני דוגמה. נשמרים רק בדפדפן הזה.';
+(async()=>{
+  const c=window.claude;if(!c||!c.use)return;
+  const d=await c.use('db');if(!d)return;
+  const u=await c.use('user');
+  let own=false,edit=false;try{own=(await u?.isOwner())??false;edit=(await u?.canEdit())??false}catch(e){}
+  db=d;isPro=own||edit;jobs=[];render();
+  const st=isPro?$('st1'):$('st2');st.textContent='טוען את היומן…';
+  const timer=setTimeout(()=>{st.textContent='היומן עוד לא נטען. ייתכן שהמידע אינו מעודכן.'},10000);
+  const onErr=()=>{clearTimeout(timer);st.textContent='אין גישה ליומן המשותף כרגע.'};
+  const done=snap=>{if(!snap.metadata.fromCache){clearTimeout(timer);st.textContent=''}};
+  if(isPro){let own=[];
+    const merge=()=>{const reqs=[];for(const[u,r]of Object.entries(inbox))for(const[id,x]of Object.entries(r||{}))if(x&&typeof x==='object')reqs.push({...x,id,st:'pend',_u:u});jobs=own.concat(reqs).filter(valid);render()};
+    db.collection('jobs').onSnapshot(s=>{own=s.docs.map(x=>({...x.data(),id:x.id}));done(s);merge()},onErr);
+    db.collection('inbox').onSnapshot(s=>{inbox={};s.docs.forEach(x=>{inbox[x.id]=(x.data()||{}).reqs||{}});merge()},onErr);
+  }else{
+    try{uid=await u?.id()}catch(e){}
+    if(!uid){$('bk').querySelector('button[type=submit]').disabled=true;$('err').textContent='כדי לשלוח בקשה צריך להיות מחוברים.'}
+    db.collection('busy').onSnapshot(s=>{jobs=s.docs.map(x=>({...x.data(),id:x.id})).filter(valid);done(s);render()},onErr);
+  }
+  $('note').textContent='היומן משותף: כל שינוי שלך או בקשה של לקוח מתעדכנים מיד בכל המכשירים.';
+})();
+}
+</script>
+</body>
+</html>

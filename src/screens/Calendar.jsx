@@ -96,12 +96,12 @@ export default function Calendar({ profile, jobs, reload, setProfile }) {
                     <JobCard job={r.job} onOpen={() => setOpen(r.job)} />
                     <button className="quick" onClick={() => quickUnblock(r.job)} aria-label={`שחרור החסימה ב-${hh(r.job.start)}`}>שחרור</button>
                   </div>
-                ) : r.job.status === 'approved' && !isPast(r.job.day, r.job.start) ? (
+                ) : (
                   <div className="slot">
-                    <JobCard job={r.job} onOpen={() => setOpen(r.job)} />
+                    <JobCard job={r.job} onOpen={() => r.job.status === 'pending' ? (location.hash = '#/requests') : setOpen(r.job)} />
                     <button className="quick" onClick={() => setTransfer(r.job)} aria-label={`העברת העבודה ב-${hh(r.job.start)} לקולגה`}>העברה</button>
                   </div>
-                ) : <JobCard job={r.job} onOpen={() => r.job.status === 'pending' ? (location.hash = '#/requests') : setOpen(r.job)} />}
+                )}
               </div>
             ) : (
               <div className="hrow" key={r.free}>
@@ -209,7 +209,7 @@ function JobSheet({ job, profile, jobs, onClose, reload, onMessage, onTransfer }
       {job.note && <div className="msg">״{job.note}״</div>}
       <div className="row-gap">
         {job.phone && <button className="pri" onClick={() => { onClose(); onMessage({ title: `הודעה ל${job.clientName || 'לקוח'}`, text: job.day === addDays(today(), 1) ? reminderText(profile, job) : confirmText(profile, job), phone: job.phone }); }}>הודעה ללקוח</button>}
-        {!isBlock && job.status === 'approved' && <button onClick={() => onTransfer(job)}>העברה לקולגה</button>}
+        {!isBlock && <button onClick={() => onTransfer(job)}>העברה לקולגה</button>}
         {job.address && <a className="btn" href={`https://waze.com/ul?q=${encodeURIComponent(job.address)}`} target="_blank" rel="noopener">ניווט</a>}
         <button className="danger" onClick={remove}>{isBlock ? 'הסרת החסימה' : 'ביטול העבודה'}</button>
         <button className="ghost" onClick={onClose}>סגירה</button>

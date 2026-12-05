@@ -27,6 +27,7 @@ create table if not exists jobs (
   quote_token uuid not null default gen_random_uuid() unique,  -- the client's private link to the quote
   attachments jsonb not null default '[]',  -- [{path, type, name}] photos and videos the client uploaded
   category text check (category in ('fault','install','meeting')),  -- type of request: fault, installation, meeting
+  morning jsonb,  -- the quote made in Morning: {id, number, url}
   created_at timestamptz default now()
 );
 create index if not exists jobs_owner_day on jobs (owner, day);
@@ -42,12 +43,14 @@ alter table jobs add column if not exists quote_status text check (quote_status 
 alter table jobs add column if not exists quote_token uuid not null default gen_random_uuid() unique;
 alter table jobs add column if not exists attachments jsonb not null default '[]';
 alter table jobs add column if not exists category text check (category in ('fault','install','meeting'));
+alter table jobs add column if not exists morning jsonb;
+alter table clients add column if not exists email text;
 
 -- What the professional keeps about a client, keyed by phone digits: edited details, returning, favorite.
 create table if not exists clients (
   owner uuid not null references profiles on delete cascade,
   phone_key text not null,
-  name text, phone text, city text, address text, note text,
+  name text, phone text, email text, city text, address text, note text,
   is_returning boolean not null default false,
   favorite boolean not null default false,  -- gets priority
   updated_at timestamptz default now(),
@@ -56,6 +59,15 @@ create table if not exists clients (
 alter table clients enable row level security;
 drop policy if exists own_clients on clients;
 create policy own_clients on clients for all using (owner = auth.uid()) with check (owner = auth.uid());
+
+-- Morning (Green Invoice) API keys. Row security is on with no policies, so the app in the browser can neither
+-- read nor write them; only the 'morning' Edge Function (service role) does.
+create table if not exists morning_keys (
+  owner uuid primary key references profiles on delete cascade,
+  key_id text not null, key_secret text not null, sandbox boolean not null default false,
+  updated_at timestamptz default now()
+);
+alter table morning_keys enable row level security;
 
 -- Each professional sees and changes only their own rows.
 alter table profiles enable row level security;

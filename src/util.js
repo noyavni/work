@@ -46,7 +46,7 @@ export const money = n => `₪${Number(n).toLocaleString('he-IL', { maximumFract
 const agreed = j => (j.price != null && j.quoteStatus === 'accepted' ? `\nהמחיר כמו שסיכמנו: ${money(j.price)}` : '');
 export const confirmText = (p, j) => `${hi(j)}, קבענו! נתראה ${whenWord(j.day)} ב-${hh(j.start)}${at(j)}.${agreed(j)}\nאם משהו משתנה, פשוט לכתוב לי כאן.\n${sign(p)}`;
 // Price offer sent with a private link where the client approves it.
-export const quoteText = (p, j, url) => `${hi(j)}, תודה על הפנייה!\nלגבי ${j.title || j.note || 'העבודה'} ${whenWord(j.day)} ב-${hh(j.start)}:\nהמחיר: ${money(j.price)}${j.priceNote ? `\n${j.priceNote}` : ''}\nלאישור ההצעה: ${url}\n${sign(p)}`;
+export const quoteText = (p, j, url) => `${hi(j)}, תודה על הפנייה!\nלגבי ${j.title || j.note || 'העבודה'} ${whenWord(j.day)} ב-${hh(j.start)}:\nהמחיר: ${money(j.price)}${j.priceNote ? `\n${j.priceNote}` : ''}${j.morning?.url ? `\nההצעה המלאה: ${j.morning.url}` : ''}\nלאישור ההצעה: ${url}\n${sign(p)}`;
 // Handing a job to a colleague: one message to the colleague with the job, one to the client with the colleague.
 const until = j => `${hh(j.start)} עד ${hh(j.start + j.duration)}`;
 export const colleagueText = (p, j, c) => [
@@ -81,7 +81,7 @@ export function buildClients(jobs, saved = []) {
     const jobsSorted = c.jobs.sort((a, b) => b.day.localeCompare(a.day) || b.start - a.start);
     const address = r.address || c.address || '';
     return { ...c, jobs: jobsSorted, name: r.name || c.name || '', phone: r.phone || c.phone, address, city: r.city || cityOf(address),
-      note: r.note || '', returning: !!r.returning, favorite: !!r.favorite, saved: !!rec.get(c.key) };
+      note: r.note || '', email: r.email || '', returning: !!r.returning, favorite: !!r.favorite, saved: !!rec.get(c.key) };
   });
 }
 // Request types. A request without one is guessed from the client's words.

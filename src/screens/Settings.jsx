@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import * as store from '../store.js';
 import { copy, useToast } from '../components.jsx';
 import { DAY_NAMES, DEFAULT_HOURS, hh, slugify, waLink, uid } from '../util.js';
@@ -78,6 +78,7 @@ export default function Settings({ profile, setProfile, onSaved, onboarding }) {
               <a className="btn" href={`https://wa.me/?text=${encodeURIComponent(share)}`} target="_blank" rel="noopener">שיתוף בוואטסאפ</a>
               <a className="btn" href={url} target="_blank" rel="noopener">תצוגה מקדימה</a>
             </div>
+            <MorningConnect />
             <h2 style={{ marginTop: 28 }}>חשבון</h2>
             {store.mode === 'local'
               ? <><p className="muted">מצב הדגמה. כדי שלקוחות מבחוץ יוכלו לקבוע תור, צריך לחבר שרת (Supabase).</p>
@@ -117,5 +118,39 @@ export function Colleagues({ list, onChange }) {
       </div>
       {e && <p className="err" role="alert">{e}</p>}
     </div>
+  );
+}
+
+// Connecting Morning (Green Invoice): the API key is sent once to the server and never shown again.
+function MorningConnect() {
+  const toast = useToast();
+  const [st, setSt] = useState(null);
+  const [k, setK] = useState({ id: '', secret: '', sandbox: false });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => { store.morning('status').then(setSt).catch(e => setSt({ connected: false, error: e.message })); }, []);
+  const save = async () => {
+    setBusy(true); setErr('');
+    try { const r = await store.morning('save_keys', k); setSt({ ...st, ...r, connected: true, sandbox: k.sandbox }); setK({ id: '', secret: '', sandbox: false }); toast('מורנינג מחובר'); }
+    catch (e) { setErr(e.message || 'החיבור נכשל'); }
+    setBusy(false);
+  };
+  const off = async () => { try { await store.morning('disconnect'); setSt({ ...st, connected: false }); toast('מורנינג נותק'); } catch (e) { toast(e.message); } };
+  return (
+    <>
+      <h2 style={{ marginTop: 28 }}>🧾 מורנינג (חשבונית ירוקה)</h2>
+      {st === null ? <p className="muted">בודק…</p> : st.connected ? <>
+        <p><span className="qs ok">✓ מחובר</span>{st.sandbox ? ' · סביבת בדיקות' : ''}{st.demo ? ' · הדגמה' : ''}</p>
+        <p className="muted small">הצעות מחיר מהבקשות ייווצרו ישירות במורנינג, אחרי תצוגה מקדימה ואישור שלך.</p>
+        <button onClick={off}>ניתוק</button>
+      </> : <>
+        <p className="muted small" style={{ margin: '4px 0 8px' }}>במורנינג: הגדרות ← כלים למפתחים ← מפתחות API. יוצרים מפתח ומדביקים כאן. הסוד נשמר בשרת בלבד ולא יוצג שוב.{st.demo && ' במצב הדגמה החיבור מדומה ושום דבר לא נשלח.'}</p>
+        <label htmlFor="mk-id">מזהה מפתח (ID)</label><input id="mk-id" dir="ltr" autoComplete="off" value={k.id} onChange={e => setK({ ...k, id: e.target.value })} />
+        <label htmlFor="mk-secret">סוד (Secret)</label><input id="mk-secret" type="password" dir="ltr" autoComplete="off" value={k.secret} onChange={e => setK({ ...k, secret: e.target.value })} />
+        <label className="inline" style={{ marginTop: 10 }}><input type="checkbox" checked={k.sandbox} onChange={e => setK({ ...k, sandbox: e.target.checked })} />מפתח של סביבת הבדיקות (sandbox)</label>
+        <p className="err" role="alert">{err || st.error}</p>
+        <button className="pri" disabled={busy || !k.id || !k.secret} onClick={save}>{busy ? 'בודק…' : 'חיבור ובדיקה'}</button>
+      </>}
+    </>
   );
 }

@@ -72,7 +72,7 @@ export default function Clients({ jobs, clients: saved, reload }) {
 
 // The fields kept in the client record.
 // The city is saved only when it differs from the one in the address, so a new address updates it.
-const record = (c, patch = {}) => ({ key: c.key, name: c.name, phone: c.phone, city: c.city && c.city !== cityOf(c.address) ? c.city : '', address: c.address, note: c.note, returning: c.returning, favorite: c.favorite, ...patch });
+const record = (c, patch = {}) => ({ key: c.key, name: c.name, phone: c.phone, city: c.city && c.city !== cityOf(c.address) ? c.city : '', address: c.address, email: c.email || '', note: c.note, returning: c.returning, favorite: c.favorite, ...patch });
 
 function EditClient({ client, onClose, reload }) {
   const toast = useToast();
@@ -104,6 +104,7 @@ function EditClient({ client, onClose, reload }) {
         <h3>עריכת פרטי לקוח</h3>
         <label htmlFor="e-name">שם</label><input id="e-name" value={f.name} onChange={set('name')} />
         <label htmlFor="e-phone">טלפון</label><input id="e-phone" type="tel" inputMode="tel" dir="ltr" style={{ textAlign: 'right' }} value={f.phone} onChange={set('phone')} />
+        <label htmlFor="e-email">אימייל</label><input id="e-email" type="email" dir="ltr" style={{ textAlign: 'right' }} value={f.email || ''} onChange={set('email')} placeholder="לא חובה" />
         <label htmlFor="e-addr">כתובת</label><input id="e-addr" value={f.address} onChange={set('address')} placeholder="רחוב ומספר, עיר" />
         <label htmlFor="e-city">עיר</label><input id="e-city" value={f.city} onChange={set('city')} placeholder={cityOf(f.address) || 'למשל: רחובות'} />
         <label htmlFor="e-note">הערה (רק אתה רואה)</label><textarea id="e-note" rows="2" value={f.note} onChange={set('note')} placeholder="למשל: קוד לשער 1234, יש כלב" />

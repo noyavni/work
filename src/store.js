@@ -19,14 +19,14 @@ const fromRow = r => ({
   title: r.title || '', clientName: r.client_name || '', phone: r.phone || '', address: r.address || '', note: r.note || '',
   transferTo: r.transferred_to || null,
   price: r.price != null ? +r.price : null, priceNote: r.price_note || '', quoteStatus: r.quote_status || null, quoteToken: r.quote_token || null,
-  attachments: r.attachments || [], category: r.category || null,
+  attachments: r.attachments || [], category: r.category || null, morning: r.morning || null,
 });
 const toRow = j => ({
   id: j.id, day: j.day, start_time: toTime(j.start), end_time: toTime(j.start + j.duration), kind: j.kind, status: j.status, all_day: !!j.allDay,
   title: j.title || null, client_name: j.clientName || null, phone: j.phone || null, address: j.address || null, note: j.note || null,
   transferred_to: j.transferTo || null,
   price: j.price ?? null, price_note: j.priceNote || null, quote_status: j.quoteStatus || null,
-  attachments: j.attachments || [], category: j.category || null,
+  attachments: j.attachments || [], category: j.category || null, morning: j.morning || null,
 });
 
 // ---------- local demo backend ----------
@@ -262,13 +262,13 @@ export async function listClients() {
   if (!sb) return Object.values(local.clients || {});
   const { data, error } = await sb.from('clients').select('*');
   if (error) throw error;
-  return data.map(r => ({ key: r.phone_key, name: r.name || '', phone: r.phone || '', city: r.city || '', address: r.address || '', note: r.note || '', returning: r.is_returning, favorite: r.favorite }));
+  return data.map(r => ({ key: r.phone_key, name: r.name || '', phone: r.phone || '', email: r.email || '', city: r.city || '', address: r.address || '', note: r.note || '', returning: r.is_returning, favorite: r.favorite }));
 }
 // Saves a client; when the phone changed, the record moves to the new number.
 export async function saveClient(c, oldKey) {
   if (!sb) { local.clients = { ...(local.clients || {}) }; if (oldKey && oldKey !== c.key) delete local.clients[oldKey]; local.clients[c.key] = c; saveLocal(); return; }
   const user = await getUser();
-  const { error } = await sb.from('clients').upsert({ owner: user.id, phone_key: c.key, name: c.name, phone: c.phone, city: c.city, address: c.address, note: c.note,
+  const { error } = await sb.from('clients').upsert({ owner: user.id, phone_key: c.key, name: c.name, phone: c.phone, email: c.email || null, city: c.city, address: c.address, note: c.note,
     is_returning: !!c.returning, favorite: !!c.favorite, updated_at: new Date().toISOString() });
   if (error) throw error;
   if (oldKey && oldKey !== c.key) await sb.from('clients').delete().eq('phone_key', oldKey);
@@ -280,6 +280,24 @@ export async function updateJobs(ids, patch) {
   const row = {}; if ('clientName' in patch) row.client_name = patch.clientName; if ('phone' in patch) row.phone = patch.phone; if ('address' in patch) row.address = patch.address;
   const { error } = await sb.from('jobs').update(row).in('id', ids);
   if (error) throw error;
+}
+// ---------- Morning (Green Invoice) ----------
+// Real calls go through the 'morning' Edge Function, which holds the API keys. In the demo nothing is sent
+// anywhere: the connection is pretend and the preview is drawn by the app.
+export async function morning(action, payload = {}) {
+  if (!sb) {
+    const m = local.morning || {};
+    if (action === 'status') return { connected: !!m.connected, sandbox: !!m.sandbox, demo: true };
+    if (action === 'save_keys') { if (!payload.id || !payload.secret) throw new Error('צריך מזהה מפתח וסוד'); local.morning = { connected: true, sandbox: !!payload.sandbox }; saveLocal(); return { connected: true, demo: true }; }
+    if (action === 'disconnect') { local.morning = {}; saveLocal(); return { connected: false }; }
+    if (!m.connected) throw new Error('מורנינג לא מחובר. מחברים בהגדרות.');
+    if (action === 'preview') return { demo: true };
+    if (action === 'create') { local.morningSeq = (local.morningSeq || 1000) + 1; saveLocal(); return { id: uid(), number: String(local.morningSeq), url: '', demo: true }; }
+  }
+  const { data, error } = await sb.functions.invoke('morning', { body: { action, ...payload } });
+  if (error) { let msg = error.message; try { msg = (await error.context.json()).error || msg; } catch { /* keep message */ } throw new Error(msg); }
+  if (data?.error) throw new Error(data.error);
+  return data;
 }
 export async function deleteJobs(ids) {
   if (!sb) { local.jobs = local.jobs.filter(j => !ids.includes(j.id)); saveLocal(); return; }

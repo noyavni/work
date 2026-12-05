@@ -44,7 +44,6 @@ alter table jobs add column if not exists quote_token uuid not null default gen_
 alter table jobs add column if not exists attachments jsonb not null default '[]';
 alter table jobs add column if not exists category text check (category in ('fault','install','meeting'));
 alter table jobs add column if not exists morning jsonb;
-alter table clients add column if not exists email text;
 
 -- What the professional keeps about a client, keyed by phone digits: edited details, returning, favorite.
 create table if not exists clients (
@@ -56,6 +55,7 @@ create table if not exists clients (
   updated_at timestamptz default now(),
   primary key (owner, phone_key)
 );
+alter table clients add column if not exists email text;  -- for databases made before it existed
 alter table clients enable row level security;
 drop policy if exists own_clients on clients;
 create policy own_clients on clients for all using (owner = auth.uid()) with check (owner = auth.uid());

@@ -1,3 +1,5 @@
+// True inside a framed preview, such as the demo shown inside Claude.
+export const framed = (() => { try { return window.self !== window.top; } catch { return true; } })();
 export const DAY_NAMES = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
 
 // Dates are kept as local 'YYYY-MM-DD' strings; never toISOString (it shifts to UTC).

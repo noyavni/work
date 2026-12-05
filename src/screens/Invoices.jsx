@@ -3,7 +3,7 @@ import { zipSync } from 'fflate';
 import * as store from '../store.js';
 import { Sheet, copy, useToast } from '../components.jsx';
 import { readInvoicePdf } from '../pdf.js';
-import { today, parseDay, money, waLink } from '../util.js';
+import { today, parseDay, money, waLink, framed } from '../util.js';
 
 const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 const monthName = m => { const [y, n] = m.split('-'); return `${MONTHS[+n - 1]} ${y}`; };
@@ -22,6 +22,7 @@ export default function Invoices({ profile }) {
   const [edit, setEdit] = useState(null);
   const [busy, setBusy] = useState('');
   const [howTo, setHowTo] = useState(false);
+  const [wa, setWa] = useState(''); // WhatsApp link after the ZIP was downloaded
   const fileRef = useRef();
   const load = useCallback(() => Promise.all([store.listInvoices(), store.sentMonths()]).then(([l, s]) => { setList(l); setSent(s); }).catch(e => toast(e.message)), []); // eslint-disable-line
   useEffect(() => { load(); }, [load]);
@@ -88,8 +89,9 @@ export default function Invoices({ profile }) {
         try { await navigator.share({ files: [zip], text }); shared = true; } catch (x) { if (x.name === 'AbortError') { setBusy(''); return; } }
       }
       if (!shared) {
+        if (framed) { toast('בהדגמה בתוך Claude אי אפשר להוריד או לשתף קבצים. באתר עצמו הקובץ יישלח לוואטסאפ.'); setBusy(''); return; }
         const a = document.createElement('a'); a.href = URL.createObjectURL(zip); a.download = zip.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-        if (profile.phone) window.open(waLink(profile.phone, `${text}\nהקובץ ${zip.name} ירד למכשיר, מצרפים אותו כאן.`), '_blank', 'noopener');
+        if (profile.phone) setWa(waLink(profile.phone, `${text}\nהקובץ ${zip.name} ירד למכשיר, מצרפים אותו כאן.`));
       }
       await store.setMonthSent(m, true); setSent(s => [...new Set([...s, m])]);
       toast(shared ? `${monthName(m)} נשלח` : 'הקובץ ירד. צרפו אותו בוואטסאפ.');
@@ -102,6 +104,7 @@ export default function Invoices({ profile }) {
     <>
       <Head n={byMonth(cur).length} />
       <main>
+        {wa && <div className="due"><span>הקובץ ירד למכשיר. פותחים וואטסאפ ומצרפים אותו:</span><a className="btn pri" href={wa} target="_blank" rel="noopener" onClick={() => setWa('')}>פתיחת וואטסאפ</a></div>}
         {dueOpen && <div className="due">
           <span><b>סוף חודש:</b> {byMonth(due).length} חשבוניות של {monthName(due)} מחכות לרואה החשבון.</span>
           <button className="pri" disabled={!!busy} onClick={() => sendMonth(due)}>📲 שליחה אליי בוואטסאפ</button>

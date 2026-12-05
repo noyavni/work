@@ -27,7 +27,7 @@ label{display:block;font-weight:600;margin:14px 0 4px}
 .top p{margin:2px 0 0;opacity:.88;font-size:15px}
 .top .icon-btn{background:rgba(255,255,255,.14);border:0;color:#fff;min-width:44px;padding:0 12px}
 main{width:100%;max-width:1100px;margin:0 auto;padding:20px max(16px,4vw) 32px;flex:1}
-.nav{position:fixed;inset:auto 0 0 0;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+.nav{position:fixed;inset:auto 0 0 0;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:5}
 .nav a{display:grid;justify-items:center;gap:2px;padding:8px 0 10px;color:var(--mute);text-decoration:none;font-size:13px;font-weight:600;position:relative;min-height:56px}
 .nav a.on{color:var(--copper)}
 .nav svg{width:24px;height:24px}
@@ -204,3 +204,13 @@ label.inline input{width:auto;min-height:0;margin:0;accent-color:var(--copper)}
 .dp-rem{white-space:pre-line;color:#555}
 .mq-sum{margin:12px 0 6px;padding-inline-start:18px;font-size:15px}
 .confirm{padding:10px 12px;border:1px solid var(--copper);border-radius:10px;margin-top:8px!important}
+.due{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:color-mix(in srgb,var(--copper) 14%,var(--bg));border:1px solid var(--copper);border-radius:12px;padding:12px;margin-bottom:12px}
+.card.inbox{margin-bottom:14px}
+.howto{margin:8px 0 0;padding-inline-start:20px;display:grid;gap:6px}
+.linklike{min-height:0;padding:0;border:0;background:none;color:var(--copper);text-decoration:underline;font-weight:500;display:inline}
+.month{border:1px solid var(--line);border-radius:14px;margin-bottom:10px;padding:4px 12px 10px}
+.month-head{width:100%;justify-content:space-between;padding:6px 0;text-align:start}
+.inv-list{list-style:none;margin:0;padding:0}
+.inv-list li{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding:4px 0}
+.inv-list .no{font-family:Rubik,sans-serif;font-weight:700;color:var(--copper);min-width:2ch}
+.inv-main{flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:0;padding:4px 0;text-align:start}

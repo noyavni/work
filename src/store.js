@@ -131,7 +131,7 @@ export async function getProfile() {
   const user = await getUser();
   const { data, error } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
   if (error) throw error;
-  return data ? { name: data.name, trade: data.trade, phone: data.phone, slug: data.slug, hours: data.hours || DEFAULT_HOURS, colleagues: data.colleagues || [] } : null;
+  return data ? { name: data.name, trade: data.trade, phone: data.phone, slug: data.slug, hours: data.hours || DEFAULT_HOURS, colleagues: data.colleagues || [], inboxToken: data.inbox_token || '' } : null;
 }
 export async function saveProfile(p) {
   if (!sb) { local.profile = { ...local.profile, ...p }; saveLocal(); return; }
@@ -297,6 +297,83 @@ export async function morning(action, payload = {}) {
   const { data, error } = await sb.functions.invoke('morning', { body: { action, ...payload } });
   if (error) { let msg = error.message; try { msg = (await error.context.json()).error || msg; } catch { /* keep message */ } throw new Error(msg); }
   if (data?.error) throw new Error(data.error);
+  return data;
+}
+// ---------- invoices (forwarded by email or uploaded), sent to the accountant month by month ----------
+// The private forwarding address: the inbound address with the owner's token after a '+'.
+export function inboxAddress(profile) {
+  const base = import.meta.env.VITE_INBOUND_EMAIL; // e.g. abc123@inbound.postmarkapp.com
+  if (!sb || !base || !profile?.inboxToken) return '';
+  const [user, domain] = base.split('@'); return `${user}+${profile.inboxToken}@${domain}`;
+}
+const invFromRow = r => ({ id: r.id, date: r.invoice_date, dateChecked: r.date_checked, supplier: r.supplier || '', subject: r.subject || '', amount: r.amount != null ? +r.amount : null,
+  path: r.file_path, fileName: r.file_name || '', source: r.source, receivedAt: r.received_at });
+const DEMO_INV = [['חשמל ישיר בע״מ', 'Hashmal Yashir Ltd', 1250, -38], ['פז דלק', 'Paz Fuel', 420, -33], ['סלקום', 'Cellcom', 89.9, -29], ['אוניברסל כלים', 'Universal Tools', 760, -24],
+  ['ביטוח ישיר', 'Direct Insurance', 310, -20], ['חשמל ישיר בע״מ', 'Hashmal Yashir Ltd', 2180, -12], ['פז דלק', 'Paz Fuel', 455, -6], ['סלקום', 'Cellcom', 89.9, -2]];
+async function seedDemoInvoices() {
+  const { demoPdf } = await import('./pdf.js');
+  const list = [];
+  for (const [he, en, amount, ago] of DEMO_INV) {
+    const day = addDays(today(), ago), [y, m, d] = day.split('-'), id = uid(), path = `inv/${id}.pdf`;
+    const no = String(10000 + Math.floor(Math.random() * 89999));
+    await idbDo('readwrite', s => s.put(demoPdf([`${en}`, `Tax invoice no. ${no}`, `Date: ${d}/${m}/${y}`, `To: Mor Electric`, `Total: ${amount.toFixed(2)} ILS`]), path));
+    // As if it just came from the email: the date is the email's (a day later) until the PDF is read.
+    list.push({ id, date: addDays(day, 1), dateChecked: false, supplier: he, subject: `חשבונית מס ${no}`, amount: null, path, fileName: `invoice-${no}.pdf`, source: 'email', receivedAt: new Date().toISOString() });
+  }
+  return list;
+}
+export async function listInvoices() {
+  if (!sb) {
+    if (!local.invoicesSeeded) { local.invoices = [...(local.invoices || []), ...(await seedDemoInvoices())]; local.invoicesSeeded = true; saveLocal(); }
+    return (local.invoices || []).slice();
+  }
+  const { data, error } = await sb.from('invoices').select('*').order('invoice_date');
+  if (error) throw error;
+  return data.map(invFromRow);
+}
+export async function sentMonths() {
+  if (!sb) return local.sentMonths || [];
+  const { data, error } = await sb.from('invoice_months').select('month');
+  if (error) throw error;
+  return data.map(r => r.month);
+}
+export async function setMonthSent(month, sent) {
+  if (!sb) { local.sentMonths = (local.sentMonths || []).filter(m => m !== month).concat(sent ? [month] : []); saveLocal(); return; }
+  const user = await getUser();
+  const { error } = sent ? await sb.from('invoice_months').upsert({ owner: user.id, month }) : await sb.from('invoice_months').delete().eq('month', month);
+  if (error) throw error;
+}
+export async function saveInvoice(inv) {
+  if (!sb) { local.invoices = (local.invoices || []).map(x => x.id === inv.id ? { ...x, ...inv } : x); saveLocal(); return; }
+  const row = {}; if ('date' in inv) row.invoice_date = inv.date; if ('dateChecked' in inv) row.date_checked = inv.dateChecked;
+  if ('supplier' in inv) row.supplier = inv.supplier; if ('amount' in inv) row.amount = inv.amount;
+  const { error } = await sb.from('invoices').update(row).eq('id', inv.id);
+  if (error) throw error;
+}
+export async function deleteInvoice(inv) {
+  if (!sb) { local.invoices = (local.invoices || []).filter(x => x.id !== inv.id); saveLocal(); idbDo('readwrite', s => s.delete(inv.path)).catch(() => {}); return; }
+  await sb.storage.from('invoices').remove([inv.path]);
+  const { error } = await sb.from('invoices').delete().eq('id', inv.id);
+  if (error) throw error;
+}
+export async function uploadInvoice(file, meta) {
+  const id = uid();
+  if (!sb) {
+    const path = `inv/${id}.pdf`; await idbDo('readwrite', s => s.put(file, path));
+    const inv = { id, date: meta.date, dateChecked: !!meta.dateChecked, supplier: meta.supplier || '', subject: '', amount: meta.amount ?? null, path, fileName: file.name, source: 'upload', receivedAt: new Date().toISOString() };
+    local.invoices = [...(local.invoices || []), inv]; saveLocal(); return inv;
+  }
+  const user = await getUser(), path = `${user.id}/${id}.pdf`;
+  const up = await sb.storage.from('invoices').upload(path, file, { contentType: 'application/pdf' }); if (up.error) throw up.error;
+  const { data, error } = await sb.from('invoices').insert({ owner: user.id, invoice_date: meta.date, date_checked: !!meta.dateChecked, supplier: meta.supplier || null,
+    amount: meta.amount ?? null, file_path: path, file_name: file.name.slice(0, 120), source: 'upload' }).select().single();
+  if (error) throw error;
+  return invFromRow(data);
+}
+export async function invoiceBlob(inv) {
+  if (!sb) { const b = await idbDo('readonly', s => s.get(inv.path)); if (!b) throw new Error('הקובץ חסר'); return b; }
+  const { data, error } = await sb.storage.from('invoices').download(inv.path);
+  if (error) throw error;
   return data;
 }
 export async function deleteJobs(ids) {

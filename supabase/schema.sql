@@ -69,6 +69,33 @@ create table if not exists morning_keys (
 );
 alter table morning_keys enable row level security;
 
+-- Invoices that arrive by email (forwarded to the owner's private address) or are uploaded by hand.
+-- Numbered by invoice date within each month and sent to the accountant month by month.
+alter table profiles add column if not exists inbox_token text unique default replace(gen_random_uuid()::text, '-', '');
+create table if not exists invoices (
+  id uuid primary key default gen_random_uuid(),
+  owner uuid not null references profiles on delete cascade,
+  invoice_date date not null,
+  date_checked boolean not null default false,  -- true once the date was read from the PDF or set by hand
+  supplier text, subject text, amount numeric(12,2),
+  file_path text not null, file_name text,
+  source text not null default 'email' check (source in ('email','upload')),
+  received_at timestamptz default now()
+);
+create index if not exists invoices_owner_date on invoices (owner, invoice_date);
+create table if not exists invoice_months (  -- months already sent to the accountant
+  owner uuid not null references profiles on delete cascade,
+  month text not null,  -- 'YYYY-MM'
+  sent_at timestamptz default now(),
+  primary key (owner, month)
+);
+alter table invoices enable row level security;
+alter table invoice_months enable row level security;
+drop policy if exists own_invoices on invoices;
+create policy own_invoices on invoices for all using (owner = auth.uid()) with check (owner = auth.uid());
+drop policy if exists own_invoice_months on invoice_months;
+create policy own_invoice_months on invoice_months for all using (owner = auth.uid()) with check (owner = auth.uid());
+
 -- Each professional sees and changes only their own rows.
 alter table profiles enable row level security;
 alter table jobs enable row level security;
@@ -179,5 +206,18 @@ do $$ begin
     create policy attachments_delete on storage.objects for delete to authenticated
       using (bucket_id = 'attachments' and exists (select 1 from public.jobs j where j.owner = auth.uid()
              and j.attachments @> jsonb_build_array(jsonb_build_object('path', name))));
+  end if;
+end $$;
+
+-- Invoice PDFs: a private bucket, one folder per professional (<owner id>/...).
+do $$ begin
+  if exists (select 1 from pg_namespace where nspname = 'storage') then
+    insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+    values ('invoices', 'invoices', false, 20971520, array['application/pdf'])
+    on conflict (id) do nothing;
+    drop policy if exists invoices_own on storage.objects;
+    create policy invoices_own on storage.objects for all to authenticated
+      using (bucket_id = 'invoices' and (storage.foldername(name))[1] = auth.uid()::text)
+      with check (bucket_id = 'invoices' and (storage.foldername(name))[1] = auth.uid()::text);
   end if;
 end $$;

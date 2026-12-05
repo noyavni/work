@@ -8,6 +8,7 @@ import Settings from './screens/Settings.jsx';
 import Booking from './screens/Booking.jsx';
 import Login from './screens/Login.jsx';
 import Quote from './screens/Quote.jsx';
+import Invoices from './screens/Invoices.jsx';
 
 // Routes live in the hash so the app works on any static host: #/, #/requests, #/clients, #/settings, #/book/<slug>, #/quote/<token>
 const readRoute = () => (location.hash.replace(/^#\/?/, '') || 'calendar').split('/');
@@ -44,9 +45,9 @@ function Owner({ page }) {
 
   const pending = jobs.filter(j => j.status === 'pending').length;
   const props = { profile, jobs, clients, reload, setProfile };
-  const screens = { calendar: Calendar, requests: Requests, clients: Clients, settings: Settings };
+  const screens = { calendar: Calendar, requests: Requests, invoices: Invoices, clients: Clients, settings: Settings };
   const Screen = screens[page] || Calendar;
-  const tabs = [['calendar', 'יומן', 'cal'], ['requests', 'בקשות', 'inbox'], ['clients', 'לקוחות', 'people'], ['settings', 'הגדרות', 'gear']];
+  const tabs = [['calendar', 'יומן', 'cal'], ['requests', 'בקשות', 'inbox'], ['invoices', 'חשבוניות', 'doc'], ['clients', 'לקוחות', 'people'], ['settings', 'הגדרות', 'gear']];
   return (
     <div className="app">
       {store.mode === 'local' && <div className="demo">מצב הדגמה: הנתונים נשמרים רק בדפדפן הזה</div>}

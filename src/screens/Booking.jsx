@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as store from '../store.js';
-import { DAY_NAMES, addDays, today, parseDay, dayLabel, hh, hoursFor, isPast, overlaps, freeHours } from '../util.js';
+import { DAY_NAMES, addDays, today, parseDay, dayLabel, hh, hoursFor, isPast, overlaps, freeHours, CATEGORIES } from '../util.js';
 
 // The page a client opens from the professional's link. No login, sees only free and taken hours.
 export default function Booking({ slug }) {
@@ -8,7 +8,7 @@ export default function Booking({ slug }) {
   const [busy, setBusy] = useState([]);
   const [day, setDay] = useState(null);
   const [hour, setHour] = useState(null);
-  const [f, setF] = useState({ name: '', phone: '', address: '', note: '' });
+  const [f, setF] = useState({ name: '', phone: '', address: '', note: '', category: '' });
   const [err, setErr] = useState('');
   const [sending, setSending] = useState(false);
   const [done, setDone] = useState(null);
@@ -55,9 +55,9 @@ export default function Booking({ slug }) {
       let uploaded = [];
       if (files.length) { setStage('מעלה קבצים…'); uploaded = await store.uploadFiles(slug, files.map(x => x.file)); }
       setStage('שולח…');
-      await store.bookRequest(slug, { day, start: hour, name: f.name.trim(), phone: f.phone.trim(), address: f.address.trim(), note: f.note.trim(), files: uploaded });
+      await store.bookRequest(slug, { day, start: hour, name: f.name.trim(), phone: f.phone.trim(), address: f.address.trim(), note: f.note.trim(), files: uploaded, category: f.category || null });
       files.forEach(x => URL.revokeObjectURL(x.url)); setFiles([]);
-      setDone({ day, hour }); setHour(null); setF({ name: '', phone: '', address: '', note: '' }); loadBusy();
+      setDone({ day, hour }); setHour(null); setF({ name: '', phone: '', address: '', note: '', category: '' }); loadBusy();
     } catch (x) {
       setErr(x.message === 'taken' ? 'השעה הזו נתפסה הרגע. בחרו שעה אחרת.' : /size|large|exceed/i.test(x.message || '') ? 'אחד הקבצים גדול מדי.' : 'השליחה נכשלה. נסו שוב.'); loadBusy();
     }
@@ -101,6 +101,11 @@ export default function Booking({ slug }) {
                 <label htmlFor="b-name">שם מלא</label><input id="b-name" autoComplete="name" value={f.name} onChange={set('name')} />
                 <label htmlFor="b-phone">טלפון</label><input id="b-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="050-0000000" value={f.phone} onChange={set('phone')} />
                 <label htmlFor="b-addr">כתובת</label><input id="b-addr" autoComplete="street-address" value={f.address} onChange={set('address')} />
+                <fieldset className="plain"><legend>סוג הפנייה</legend>
+                  <div className="seg">
+                    {CATEGORIES.map(([k, t, ic]) => <label key={k}><input type="radio" name="b-cat" value={k} checked={f.category === k} onChange={() => setF({ ...f, category: k })} />{ic} {t}</label>)}
+                  </div>
+                </fieldset>
                 <label htmlFor="b-note">מה צריך לעשות?</label><textarea id="b-note" rows="3" placeholder="למשל: שקע שלא עובד במטבח" value={f.note} onChange={set('note')} />
                 <div className="lbl">תמונה או סרטון (לא חובה)</div>
                 <p className="muted small" style={{ margin: '0 0 8px' }}>צילום של הבעיה עוזר להבין מה צריך ולהגיע מוכנים. עד {store.FILE_LIMITS.count} קבצים.</p>

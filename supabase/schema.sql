@@ -26,6 +26,7 @@ create table if not exists jobs (
   quote_status text check (quote_status in ('sent','accepted','declined')),
   quote_token uuid not null default gen_random_uuid() unique,  -- the client's private link to the quote
   attachments jsonb not null default '[]',  -- [{path, type, name}] photos and videos the client uploaded
+  category text check (category in ('fault','install','meeting')),  -- type of request: fault, installation, meeting
   created_at timestamptz default now()
 );
 create index if not exists jobs_owner_day on jobs (owner, day);
@@ -40,6 +41,7 @@ alter table jobs add column if not exists price_note text;
 alter table jobs add column if not exists quote_status text check (quote_status in ('sent','accepted','declined'));
 alter table jobs add column if not exists quote_token uuid not null default gen_random_uuid() unique;
 alter table jobs add column if not exists attachments jsonb not null default '[]';
+alter table jobs add column if not exists category text check (category in ('fault','install','meeting'));
 
 -- What the professional keeps about a client, keyed by phone digits: edited details, returning, favorite.
 create table if not exists clients (
@@ -86,8 +88,9 @@ language sql security definer set search_path = public stable as $$
 $$;
 
 drop function if exists book_request(text, date, time, time, text, text, text, text);
+drop function if exists book_request(text, date, time, time, text, text, text, text, jsonb);
 create or replace function book_request(p_slug text, p_day date, p_start time, p_end time, p_name text, p_phone text, p_address text, p_note text,
-                                        p_files jsonb default '[]')
+                                        p_files jsonb default '[]', p_category text default null)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare v_owner uuid; v_hours jsonb; v_span jsonb; v_id uuid;
 begin
@@ -112,9 +115,10 @@ begin
   if jsonb_typeof(coalesce(p_files, '[]')) <> 'array' or jsonb_array_length(coalesce(p_files, '[]')) > 5
      or exists (select 1 from jsonb_array_elements(coalesce(p_files, '[]')) f
                 where f->>'path' not like p_slug || '/%' or f->>'path' like '%..%') then raise exception 'bad files'; end if;
-  insert into jobs (owner, day, start_time, end_time, kind, status, client_name, phone, address, note, attachments)
+  if p_category is not null and p_category not in ('fault','install','meeting') then raise exception 'bad category'; end if;
+  insert into jobs (owner, day, start_time, end_time, kind, status, client_name, phone, address, note, attachments, category)
   values (v_owner, p_day, p_start, p_end, 'request', 'pending', left(p_name,80), left(p_phone,20), left(p_address,160), left(p_note,500),
-          coalesce(p_files, '[]'))
+          coalesce(p_files, '[]'), p_category)
   returning id into v_id;
   return v_id;
 end $$;
@@ -142,7 +146,7 @@ begin
 end $$;
 
 grant execute on function public_profile(text), public_busy(text, date, date),
-  book_request(text, date, time, time, text, text, text, text, jsonb),
+  book_request(text, date, time, time, text, text, text, text, jsonb, text),
   public_quote(uuid), quote_respond(uuid, boolean) to anon, authenticated;
 
 -- Photos and videos from clients: a private bucket. Clients (not logged in) may only add files under a real

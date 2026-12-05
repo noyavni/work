@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import * as store from '../store.js';
 import { MessageSheet, useToast, Attachments } from '../components.jsx';
-import { addDays, today, dayLabel, hh, durText, freeHours, room, overlaps, confirmText, quoteText, money, uid, phoneKey, cityOf } from '../util.js';
+import { addDays, today, dayLabel, hh, durText, freeHours, room, overlaps, confirmText, quoteText, money, uid, phoneKey, cityOf, CATEGORIES, catName, catIcon, categoryOf } from '../util.js';
 
 export const quoteUrl = token => `${location.origin}${location.pathname}#/quote/${encodeURIComponent(token)}`;
 
 export default function Requests({ profile, jobs, clients = [], reload }) {
   const [msg, setMsg] = useState(null);
+  const [cat, setCat] = useState('all');
   // Favorite clients get priority: their requests come first.
   const recs = new Map(clients.map(c => [c.key, c]));
   const who = j => recs.get(phoneKey(j.phone)) || {};
@@ -17,7 +18,22 @@ export default function Requests({ profile, jobs, clients = [], reload }) {
       <header className="top"><div className="bar"><div><h1>בקשות לאישור</h1>
         <p>{pending.length ? `${pending.length} לקוחות מחכים לתשובה` : 'אין בקשות שמחכות'}</p></div></div></header>
       <main>
-        {pending.length ? pending.map(j => <Request key={j.id} job={j} who={who(j)} profile={profile} jobs={jobs} reload={reload} onMessage={setMsg} />)
+        {pending.length > 0 && <div className="chips" role="radiogroup" aria-label="סוג בקשה">
+          {[['all', 'הכל', ''], ...CATEGORIES].map(([k, t, ic]) => {
+            const n = k === 'all' ? pending.length : pending.filter(j => categoryOf(j) === k).length;
+            return <button key={k} role="radio" aria-checked={cat === k} className={cat === k ? 'on' : ''} onClick={() => setCat(k)}>{ic && `${ic} `}{t} ({n})</button>;
+          })}
+        </div>}
+        {pending.length ? (cat === 'all' ? CATEGORIES.map(c => c[0]) : [cat]).map(k => {
+          const group = pending.filter(j => categoryOf(j) === k);
+          if (!group.length) return cat === 'all' ? null : <div className="empty" key={k}>אין בקשות מסוג {catName(k)}</div>;
+          return (
+            <section key={k} aria-label={catName(k)}>
+              <h2 className="cat-head">{catIcon(k)} {catName(k)} <span className="muted">({group.length})</span></h2>
+              {group.map(j => <Request key={j.id} job={j} who={who(j)} profile={profile} jobs={jobs} reload={reload} onMessage={setMsg} />)}
+            </section>
+          );
+        })
           : <div className="empty">כשלקוח יבחר שעה בקישור שלך, הבקשה תופיע כאן.<br /><a href="#/settings">לקישור שלך</a></div>}
       </main>
       <MessageSheet msg={msg} onClose={() => setMsg(null)} />
@@ -59,6 +75,10 @@ function Request({ job, who, profile, jobs, reload, onMessage }) {
     } catch (e) { toast(e.message || 'השמירה נכשלה'); setBusy(false); }
   };
   const priceChanged = job.quoteStatus && Number(price) !== job.price;
+  const setCategory = async category => {
+    try { await store.saveJob({ ...job, category }); reload(); toast(`הבקשה הועברה ל${catName(category)}`); }
+    catch (e) { toast(e.message || 'השמירה נכשלה'); }
+  };
   const decline = async () => {
     setBusy(true);
     try { await store.saveJob({ ...job, status: 'declined' }); reload(); toast('הבקשה נדחתה והשעה התפנתה'); }
@@ -69,6 +89,10 @@ function Request({ job, who, profile, jobs, reload, onMessage }) {
     <div className={`card ${who.favorite ? 'fav' : ''}`}>
       <div className="when">{dayLabel(job.day)}, {hh(job.start)}</div>
       <div className="job pending" style={{ minHeight: 0 }}>
+        <p className="cat-line"><label htmlFor={`c-${job.id}`} className="sr-only">סוג בקשה</label>
+          <select id={`c-${job.id}`} className="cat-sel" value={categoryOf(job)} onChange={e => setCategory(e.target.value)}>
+            {CATEGORIES.map(([k, t, ic]) => <option key={k} value={k}>{ic} {t}</option>)}
+          </select></p>
         <h3>{who.name || job.clientName}{(who.city || cityOf(job.address)) && <span className="city"> · {who.city || cityOf(job.address)}</span>}<span className="tag">ממתין לאישור</span></h3>
         {(who.favorite || who.returning) && <p className="badges">{who.favorite && <span className="badge-fav">⭐ לקוח מועדף · עדיפות</span>}{who.returning && <span className="badge-ret">↻ לקוח חוזר</span>}</p>}
         {who.note && <p className="note">📝 {who.note}</p>}

@@ -2,7 +2,7 @@
 //  - Supabase, when VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are set (real accounts, shared data)
 //  - local demo, otherwise (everything in this browser's localStorage)
 import { createClient } from '@supabase/supabase-js';
-import { DEFAULT_HOURS, addDays, today, overlaps, uid, freeHours } from './util.js';
+import { DEFAULT_HOURS, addDays, today, overlaps, uid, freeHours, guessCategory } from './util.js';
 
 const URL = import.meta.env.VITE_SUPABASE_URL;
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -19,14 +19,14 @@ const fromRow = r => ({
   title: r.title || '', clientName: r.client_name || '', phone: r.phone || '', address: r.address || '', note: r.note || '',
   transferTo: r.transferred_to || null,
   price: r.price != null ? +r.price : null, priceNote: r.price_note || '', quoteStatus: r.quote_status || null, quoteToken: r.quote_token || null,
-  attachments: r.attachments || [],
+  attachments: r.attachments || [], category: r.category || null,
 });
 const toRow = j => ({
   id: j.id, day: j.day, start_time: toTime(j.start), end_time: toTime(j.start + j.duration), kind: j.kind, status: j.status, all_day: !!j.allDay,
   title: j.title || null, client_name: j.clientName || null, phone: j.phone || null, address: j.address || null, note: j.note || null,
   transferred_to: j.transferTo || null,
   price: j.price ?? null, price_note: j.priceNote || null, quote_status: j.quoteStatus || null,
-  attachments: j.attachments || [],
+  attachments: j.attachments || [], category: j.category || null,
 });
 
 // ---------- local demo backend ----------
@@ -41,7 +41,8 @@ const CITIES = ['רחובות', 'נס ציונה', 'יבנה', 'ראשון לצ�
 const NOTES = [['המפסק בלוח קופץ כל כמה ימים', 'panel'], ['שקע במטבח לא עובד', 'socket'], ['התקנת גוף תאורה בסלון', 'light'], ['הוספת שקע במרפסת', 'socket'],
   ['החלפת לוח חשמל ישן', 'panel'], ['נקודה למזגן בחדר שינה', 'socket'], ['תאורה בחצר שלא נדלקת', 'garden'], ['בדיקת חשמל לפני כניסה לדירה', 'panel'],
   ['התקנת מאוורר תקרה', 'light'], ['ריח שרוף מאחד השקעים', 'burnt'], ['הארקה לדוד שמש', 'panel'], ['החלפת מפסק פחת', 'panel'],
-  ['עמדת טעינה לרכב חשמלי', 'garden'], ['נורות שמהבהבות בכל הבית', 'light']];
+  ['עמדת טעינה לרכב חשמלי', 'garden'], ['נורות שמהבהבות בכל הבית', 'light'],
+  ['פגישת ייעוץ לתכנון חשמל בשיפוץ מטבח', 'panel'], ['הצעת מחיר לחשמל בדירה חדשה', 'panel'], ['להתייעץ לגבי מערכת סולארית', 'garden']];
 const picFor = text => (NOTES.find(n => n[0] === text) || [0,
   /שרוף/.test(text) ? 'burnt' : /חצר|טעינה/.test(text) ? 'garden' : /תאורה|גוף|מאוורר|נור/.test(text) ? 'light' : /לוח|מפסק|פחת|הארקה|בדיקת/.test(text) ? 'panel' : 'socket'])[1];
 const demoAttach = note => [{ path: `demo/${picFor(note)}`, type: 'image', name: 'תמונה מהלקוח.jpg' }];
@@ -53,7 +54,7 @@ function addSamples(data, n) {
     const name = `${pickOne(FIRST)} ${pickOne(LAST)}`, [note] = pickOne(NOTES);
     data.jobs.push({ id: uid(), day, start: pickOne(free), duration: 1, kind: 'request', status: 'pending', title: '', clientName: name,
       phone: `05${pickOne([0, 2, 3, 4, 8])}-555${String(Math.floor(Math.random() * 10000)).padStart(4, '0')}`,
-      address: `${pickOne(STREETS)} ${1 + Math.floor(Math.random() * 60)}, ${pickOne(CITIES)}`, note, attachments: demoAttach(note) });
+      address: `${pickOne(STREETS)} ${1 + Math.floor(Math.random() * 60)}, ${pickOne(CITIES)}`, note, attachments: demoAttach(note), category: guessCategory(note) });
     i++;
   }
   return data;
@@ -71,11 +72,16 @@ function loadLocal() {
         v.jobs = v.jobs.map(j => j.status === 'pending' && j.kind !== 'block' && !j.attachments?.length ? { ...j, attachments: demoAttach(j.note || j.title || '') } : j);
         v.samplePics = true; localStorage.setItem(LS, JSON.stringify(v));
       }
+      // One-time: sort the existing requests into fault / installation / meeting.
+      if (!v.cats) {
+        v.jobs = v.jobs.map(j => j.kind !== 'block' && !j.category ? { ...j, category: guessCategory(`${j.title || ''} ${j.note || ''}`) } : j);
+        v.cats = true; localStorage.setItem(LS, JSON.stringify(v));
+      }
       return v;
     }
   } catch { /* fall through */ }
   const t = today(), work = n => { let k = t; while (n > 0) { k = addDays(k, 1); if (new Date(k + 'T12:00').getDay() !== 6) n--; } return k; }, d1 = work(1), d2 = work(2);
-  return addSamples({
+  const seed = addSamples({
     profile: { name: 'מור חשמל', trade: 'חשמלאי', phone: '050-5550100', slug: 'mor', hours: DEFAULT_HOURS, colleagues: [
       { id: 'c1', name: 'אלון לוי', trade: 'חשמלאי', phone: '054-5550188' },
       { id: 'c2', name: 'שירן דהן', trade: 'חשמלאית', phone: '052-5550145' },
@@ -87,8 +93,10 @@ function loadLocal() {
       { id: 'ex4', day: d2, start: 9, duration: 3, kind: 'job', status: 'pending', title: 'החלפת לוח חשמל', clientName: 'יוסי מזרחי', phone: '053-5550121', address: 'הדקל 7, יבנה', note: '', attachments: demoAttach('החלפת לוח חשמל') },
       { id: 'ex5', day: addDays(t, -6), start: 10, duration: 1, kind: 'job', status: 'approved', title: 'התקנת שקע במטבח', clientName: 'רונית כהן', phone: '052-5550134', address: 'הרצל 12, רחובות', note: '' },
     ],
-    reapprove1: true, sample10: true, samplePics: true,
+    reapprove1: true, sample10: true, samplePics: true, cats: true,
   }, 10);
+  seed.jobs = seed.jobs.map(j => j.kind !== 'block' && !j.category ? { ...j, category: guessCategory(`${j.title || ''} ${j.note || ''}`) } : j);
+  return seed;
 }
 let local = mode === 'local' ? loadLocal() : null;
 const saveLocal = () => { try { localStorage.setItem(LS, JSON.stringify(local)); } catch { /* storage full or blocked */ } listeners.forEach(f => f()); };
@@ -177,10 +185,10 @@ export async function publicBusy(slug) {
 export async function bookRequest(slug, r) {
   if (!sb) {
     if (overlaps(local.jobs, r.day, r.start, 1)) throw new Error('taken');
-    local.jobs.push({ id: uid(), day: r.day, start: r.start, duration: 1, kind: 'request', status: 'pending', clientName: r.name, phone: r.phone, address: r.address, note: r.note, title: '', attachments: r.files || [] });
+    local.jobs.push({ id: uid(), day: r.day, start: r.start, duration: 1, kind: 'request', status: 'pending', clientName: r.name, phone: r.phone, address: r.address, note: r.note, title: '', attachments: r.files || [], category: r.category || guessCategory(r.note) });
     saveLocal(); return;
   }
-  const { error } = await sb.rpc('book_request', { p_slug: slug, p_day: r.day, p_start: toTime(r.start), p_end: toTime(r.start + 1), p_name: r.name, p_phone: r.phone, p_address: r.address, p_note: r.note || '', p_files: r.files || [] });
+  const { error } = await sb.rpc('book_request', { p_slug: slug, p_day: r.day, p_start: toTime(r.start), p_end: toTime(r.start + 1), p_name: r.name, p_phone: r.phone, p_address: r.address, p_note: r.note || '', p_files: r.files || [], p_category: r.category || guessCategory(r.note) });
   if (error) throw new Error(/taken|closed/.test(error.message) ? 'taken' : error.message);
 }
 // ---------- public quote page (no login): the client approves or declines a price ----------

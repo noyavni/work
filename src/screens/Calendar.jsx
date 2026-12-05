@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import * as store from '../store.js';
 import { Sheet, MessageSheet, useToast, Logo, copy, Attachments } from '../components.jsx';
 import { Colleagues } from './Settings.jsx';
-import { DAY_NAMES, addDays, today, parseDay, dayLabel, hh, durText, hoursFor, holding, isPast, overlaps, room, freeHours, confirmText, reminderText, waLink, colleagueText, transferClientText, money, phoneKey } from '../util.js';
+import { DAY_NAMES, addDays, today, parseDay, dayLabel, hh, durText, hoursFor, holding, isPast, overlaps, room, freeHours, confirmText, reminderText, waLink, colleagueText, transferClientText, money, phoneKey, catIcon, categoryOf } from '../util.js';
 
 export default function Calendar({ profile, jobs, clients = [], reload, setProfile }) {
   const favs = new Set(clients.filter(c => c.favorite).map(c => c.key));
@@ -142,7 +142,7 @@ export function JobCard({ job, onOpen, fav }) {
   const tag = job.kind === 'block' ? 'חסום' : job.status === 'pending' ? 'ממתין לאישור' : 'מאושר';
   return (
     <button className={`job ${cls}`} onClick={onOpen}>
-      <h3>{fav && <span aria-label="לקוח מועדף">⭐ </span>}{job.title || job.note || (job.kind === 'block' ? 'זמן חסום' : 'פנייה מלקוח')}<span className="tag">{tag}</span></h3>
+      <h3>{fav && <span aria-label="לקוח מועדף">⭐ </span>}{job.kind !== 'block' && <span aria-hidden="true">{catIcon(categoryOf(job))} </span>}{job.title || job.note || (job.kind === 'block' ? 'זמן חסום' : 'פנייה מלקוח')}<span className="tag">{tag}</span></h3>
       {(job.clientName || job.phone) && <p>{[job.clientName, job.phone].filter(Boolean).join(' · ')}</p>}
       {job.address && <p>{job.address}</p>}
       {job.attachments?.length > 0 && <p>📎 {job.attachments.length === 1 ? (job.attachments[0].type === 'video' ? 'סרטון מצורף' : 'תמונה מצורפת') : `${job.attachments.length} קבצים מצורפים`}</p>}

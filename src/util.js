@@ -84,5 +84,17 @@ export function buildClients(jobs, saved = []) {
       note: r.note || '', returning: !!r.returning, favorite: !!r.favorite, saved: !!rec.get(c.key) };
   });
 }
+// Request types. A request without one is guessed from the client's words.
+export const CATEGORIES = [['fault', 'תקלה', '🔧'], ['install', 'התקנה', '🔌'], ['meeting', 'פגישה', '🤝']];
+export const catName = k => (CATEGORIES.find(c => c[0] === k) || [])[1] || 'ללא סוג';
+export const catIcon = k => (CATEGORIES.find(c => c[0] === k) || [])[2] || '•';
+export function guessCategory(text) {
+  const t = String(text || '');
+  if (/לא עובד|לא נדלק|קופץ|שרוף|מהבהב|תקלה|נפל|קצר|ריח|ניצוץ|תקוע|נשרף|הפסקת/.test(t)) return 'fault';
+  if (/פגישה|ייעוץ|יעוץ|הצעת מחיר|בדיקת|בדיקה|סקר|תכנון|לפני כניסה|להתייעץ/.test(t)) return 'meeting';
+  if (/התקנ|הוספ|החלפ|נקודה|עמדת|חיבור|הארקה|הזזת|תאורה|שקע/.test(t)) return 'install';
+  return 'fault';
+}
+export const categoryOf = j => j.category || guessCategory(`${j.title || ''} ${j.note || ''}`);
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 export const slugify = s => (s || '').trim().toLowerCase().replace(/[^a-z0-9֐-׿]+/g, '-').replace(/^-|-$/g, '') || uid();

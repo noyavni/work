@@ -49,6 +49,14 @@ supabase secrets set INBOUND_KEY=<טקסט אקראי ארוך>
 4. כל בעל מקצוע רואה בלשונית "חשבוניות" כתובת העברה אישית, ומגדיר בג׳ימייל מסנן שמעביר אליה מיילים עם חשבוניות.
 5. תאריך החשבונית נקרא מה-PDF באפליקציה. החשבוניות ממוספרות לפי התאריך בתוך כל חודש, ובסוף החודש נשלחות כקובץ ZIP בוואטסאפ.
 
+## העלאה ל-Vercel
+הגדרות השרת לבנייה נמצאות ב-`.env.production` (כתובת הפרויקט ומפתח ה-publishable, שמותר לפרסם).
+1. ב-vercel.com: Add New ← Project, בוחרים את הריפו `work` ולוחצים Deploy. Vercel מזהה Vite לבד.
+2. ב-Supabase: Authentication ← URL Configuration. ב-Site URL שמים את כתובת האתר מ-Vercel.
+3. ב-Supabase: Authentication ← Emails ← Magic Link. מוסיפים לתבנית את `{{ .Token }}`, כדי שיישלח קוד בן 6 ספרות.
+
+`npm run build:demo` בונה גרסת הדגמה בלי שרת.
+
 ## מבנה
 - `src/store.js` שכבת הנתונים: Supabase או מצב הדגמה מקומי, עם אותו API לשניהם.
 - `src/util.js` תאריכים, חישוב שעות פנויות ונוסחי הודעות.
